@@ -1,7 +1,7 @@
 /* Exercises the shared KEM interface against one algorithm descriptor.
  * The caller selects the algorithm with PQC_KEM_GETTER. Besides the round
- * trip, the test requires implicit rejection to actually change the returned
- * secret when the ciphertext is modified (kem-01-1). */
+ * trip, implicit-rejection algorithms must change the returned secret when
+ * the ciphertext is modified. Explicit-rejection algorithms must report it. */
 
 #include "core/pqc_kem.h"
 
@@ -11,6 +11,16 @@
 
 #ifndef PQC_KEM_GETTER
 #error "PQC_KEM_GETTER must name the algorithm accessor"
+#endif
+
+#ifndef PQC_KEM_IMPLICIT_REJECTION
+#define PQC_KEM_IMPLICIT_REJECTION 1
+#endif
+
+/* Tagged formats can select a payload byte so this case exercises the
+ * cryptographic rejection path; dedicated contracts check malformed tags. */
+#ifndef PQC_KEM_CORRUPT_BYTE
+#define PQC_KEM_CORRUPT_BYTE (kem->ciphertext_bytes / 2)
 #endif
 
 static int all_equal(const uint8_t *a, const uint8_t *b, size_t len)
@@ -60,21 +70,36 @@ int main(void)
 
     /* Every ciphertext bit must be bound into the rejection value. */
     memcpy(ct_bad, ct, kem->ciphertext_bytes);
-    ct_bad[kem->ciphertext_bytes / 2] ^= 0x01;
-    if (kem->decaps(ss1, ct_bad, sk) != 0) {
+    ct_bad[PQC_KEM_CORRUPT_BYTE] ^= 0x01;
+    int rejected = kem->decaps(ss1, ct_bad, sk);
+#if PQC_KEM_IMPLICIT_REJECTION
+    if (rejected != 0) {
         fprintf(stderr, "decapsulation of a modified ciphertext failed\n");
         failures++;
     } else if (all_equal(ss, ss1, kem->shared_secret_bytes)) {
         fprintf(stderr, "modified ciphertext returned the real shared secret\n");
         failures++;
     }
+#else
+    if (rejected == 0) {
+        fprintf(stderr, "modified ciphertext did not report explicit rejection\n");
+        failures++;
+    }
+#endif
 
-    /* Implicit rejection must be deterministic for the same ciphertext. */
+    /* Repeat the same input to verify the specified rejection contract. */
+#if PQC_KEM_IMPLICIT_REJECTION
     if (kem->decaps(ss2, ct_bad, sk) != 0 ||
         !all_equal(ss1, ss2, kem->shared_secret_bytes)) {
         fprintf(stderr, "implicit rejection is not deterministic\n");
         failures++;
     }
+#else
+    if (kem->decaps(ss2, ct_bad, sk) == 0) {
+        fprintf(stderr, "explicit rejection is not repeatable\n");
+        failures++;
+    }
+#endif
 
     if (failures == 0)
         printf("%s KEM interface ok\n", kem->name);

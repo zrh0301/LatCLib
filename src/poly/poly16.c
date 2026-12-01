@@ -98,6 +98,15 @@ void fp16_poly_cbd(int16_t *r, size_t n, const uint8_t *buf, unsigned eta)
     }
 }
 
+void fp16_poly_cbd_contiguous(int16_t *r, size_t n, const uint8_t *buf, unsigned eta)
+{
+    if (eta == 0) {
+        for (size_t i = 0; i < n; ++i) r[i] = 0;
+        return;
+    }
+    cbd_segment(r, n, buf, eta, 0);
+}
+
 size_t fp16_poly_rej_uniform12(int16_t *out, size_t n, const uint8_t *in,
                                size_t len, const fp16_ctx *ctx)
 {

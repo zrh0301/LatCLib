@@ -44,6 +44,11 @@ void fp16_poly_tomont(int16_t *r, size_t n, const fp16_ctx *ctx);
  * coefficients lie in [-eta, eta]. */
 void fp16_poly_cbd(int16_t *r, size_t n, const uint8_t *buf, unsigned eta);
 
+/* Contiguous CBD: coefficient i consumes 2*eta bits, first eta positive,
+ * next eta negative. eta <= 8, ceil(n*eta/4) input bytes; eta 0 reads none.
+ * Unlike fp16_poly_cbd, eta 3 is not split into CBD2 + CBD1 segments. */
+void fp16_poly_cbd_contiguous(int16_t *r, size_t n, const uint8_t *buf, unsigned eta);
+
 /* Sample up to n coefficients by reading pairs of 12-bit little-endian
  * candidates from complete 3-byte groups. Returns the number accepted. */
 size_t fp16_poly_rej_uniform12(int16_t *out, size_t n, const uint8_t *in,

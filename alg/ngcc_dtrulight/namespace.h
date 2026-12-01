@@ -1,0 +1,39 @@
+#ifndef PQC_DTRULIGHT_NAMESPACE_H
+#define PQC_DTRULIGHT_NAMESPACE_H
+#define pke_keygen pqc_dtrulight_pke_keygen
+#define pke_enc pqc_dtrulight_pke_enc
+#define pke_dec pqc_dtrulight_pke_dec
+#define poly_reduce pqc_dtrulight_poly_reduce
+#define poly_freeze pqc_dtrulight_poly_freeze
+#define poly_add pqc_dtrulight_poly_add
+#define poly_multi_p pqc_dtrulight_poly_multi_p
+#define poly_sample_keygen_f pqc_dtrulight_poly_sample_keygen_f
+#define poly_sample_keygen_g pqc_dtrulight_poly_sample_keygen_g
+#define poly_sample_enc_r pqc_dtrulight_poly_sample_enc_r
+#define poly_sample_enc_e pqc_dtrulight_poly_sample_enc_e
+#define poly_ntt pqc_dtrulight_poly_ntt
+#define poly_invntt pqc_dtrulight_poly_invntt
+#define poly_basemul pqc_dtrulight_poly_basemul
+#define poly_baseinv pqc_dtrulight_poly_baseinv
+#define poly_encode_compress pqc_dtrulight_poly_encode_compress
+#define poly_decode pqc_dtrulight_poly_decode
+#define pack_pk pqc_dtrulight_pack_pk
+#define unpack_pk pqc_dtrulight_unpack_pk
+#define pack_sk pqc_dtrulight_pack_sk
+#define unpack_sk pqc_dtrulight_unpack_sk
+#define pack_ct pqc_dtrulight_pack_ct
+#define unpack_decompress_ct pqc_dtrulight_unpack_decompress_ct
+#define ntt pqc_dtrulight_ntt
+#define invntt pqc_dtrulight_invntt
+#define basemul pqc_dtrulight_basemul
+#define zetas pqc_q769_zetas
+#define zetas_inv pqc_q769_zetas_inv
+#define baseinv_opt pqc_dtrulight_baseinv_opt
+#define montgomery_reduce pqc_dtrulight_montgomery_reduce
+#define barrett_reduce pqc_dtrulight_barrett_reduce
+#define fqcsubq pqc_dtrulight_fqcsubq
+#define fqmul pqc_dtrulight_fqmul
+#define fqinv pqc_dtrulight_fqinv
+#define encode_e8 pqc_dtrulight_encode_e8
+#define decode_e8 pqc_dtrulight_decode_e8
+#endif

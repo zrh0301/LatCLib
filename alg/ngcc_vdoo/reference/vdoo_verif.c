@@ -15,6 +15,16 @@ int vdoo_verify(const uint8_t *digest, const uint8_t *signature, const pk_t *pk)
     unsigned char correct[VDOO_M_BYTE];
     unsigned char digest_salt[HASH_LEN + SALT_BYTES];
 
+    if (digest == NULL || signature == NULL || pk == NULL)
+        return -1;
+
+#if VDOO_Q == 16 && (VDOO_N & 1)
+    /* sign-33-8: the final packed byte contains only one field element.
+     * Reject the unused nibble so an honest signature has one encoding. */
+    if ((signature[VDOO_N_BYTE - 1] & 0xf0u) != 0)
+        return -1;
+#endif
+
     const uint8_t *salt = signature + VDOO_N_BYTE;
     memcpy(digest_salt, digest, HASH_LEN);
     memcpy(digest_salt + HASH_LEN, salt, SALT_BYTES);

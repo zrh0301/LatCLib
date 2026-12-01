@@ -7,13 +7,35 @@ function(pqc_add_variants base)
         "SOURCES;INCLUDES;PUBLIC_INCLUDES;DEFINITIONS;PUBLIC_DEFINITIONS;COMPILE_OPTIONS;DEPENDS;LINK_LIBRARIES;EXTRA_OBJECTS"
         ${ARGN})
 
+    if(ARG_UNPARSED_ARGUMENTS)
+        message(FATAL_ERROR
+            "pqc_add_variants(${base}): unknown arguments: ${ARG_UNPARSED_ARGUMENTS}")
+    endif()
     if(NOT ARG_SOURCES)
         message(FATAL_ERROR "pqc_add_variants(${base}) requires SOURCES")
     endif()
 
+    # Algorithm manifests may depend only on already declared library layers.
+    # Keep external system libraries in LINK_LIBRARIES, not DEPENDS.
+    foreach(dep IN LISTS ARG_DEPENDS)
+        if(NOT TARGET ${dep}_obj)
+            message(FATAL_ERROR
+                "pqc_add_variants(${base}): undeclared library dependency ${dep}")
+        endif()
+    endforeach()
+
     add_library(${base}_obj OBJECT ${ARG_SOURCES})
     set(pqc_extra_objects "")
     foreach(extra_object IN LISTS ARG_EXTRA_OBJECTS)
+        if(NOT TARGET ${extra_object})
+            message(FATAL_ERROR
+                "pqc_add_variants(${base}): missing object target ${extra_object}")
+        endif()
+        get_target_property(pqc_extra_type ${extra_object} TYPE)
+        if(NOT pqc_extra_type STREQUAL "OBJECT_LIBRARY")
+            message(FATAL_ERROR
+                "pqc_add_variants(${base}): ${extra_object} must be an OBJECT library")
+        endif()
         list(APPEND pqc_extra_objects $<TARGET_OBJECTS:${extra_object}>)
     endforeach()
     set_target_properties(${base}_obj PROPERTIES POSITION_INDEPENDENT_CODE ON)

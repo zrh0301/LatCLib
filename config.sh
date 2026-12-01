@@ -79,6 +79,9 @@ ask_bool() {
     done
 }
 
+REGISTRY_MODULES=$(cmake -DPQC_REGISTRY_OUTPUT=MODULES -P "$SCRIPT_DIR/cmake/modules.cmake") || exit $?
+REGISTRY_PARAMETERS=$(cmake -DPQC_REGISTRY_OUTPUT=PARAMETERS -P "$SCRIPT_DIR/cmake/modules.cmake") || exit $?
+
 echo "本库交互式构建配置 (每项回车接受默认值)"
 echo "源码目录: $SCRIPT_DIR"
 echo
@@ -113,9 +116,8 @@ AES_BACKEND=$(choose AUTO "AES 后端" \
 
 echo "==== 选择要构建的算法模块 (y/N, 回车=Y) ====" >&2
 MODULES=""
-for module in DILITHIUM KYBER SNOVA_R2 SNOVA_R3 MAYO MQOM \
-              NGCC_DOVE NGCC_VDOO NGCC_FLEXTREE NGCC_AIGIS \
-              NGCC_AIGIS_SIG NGCC_SCLOUD NGCC_TSUOV; do
+while IFS='|' read -r module description <&3; do
+    [ -n "$module" ] || continue
     enabled=$(ask_bool "构建 ${module}" ON)
     if [ "$enabled" = ON ]; then
         if [ -z "$MODULES" ]; then
@@ -124,7 +126,7 @@ for module in DILITHIUM KYBER SNOVA_R2 SNOVA_R3 MAYO MQOM \
             MODULES="$MODULES;$module"
         fi
     fi
-done
+done 3<<< "$REGISTRY_MODULES"
 if [ -z "$MODULES" ]; then
     echo "错误: 至少选择一个算法模块。" >&2
     exit 1
@@ -142,55 +144,25 @@ PERF_TESTS=$(ask_bool "把性能测试注册进 CTest (开启后另生成 bench.
 NATIVE_OPT=$(ask_bool "针对本机 CPU 优化 (-march=native, 产物不可跨机移植)" OFF)
 SANITIZERS=$(ask_bool "启用 ASan + UBSan (建议搭配 Debug 构建)" OFF)
 
-DILITHIUM_MODE=$(choose 0 "Dilithium 参数集" \
-    "0:全部参数集 (默认)" \
-    "2:Dilithium2" \
-    "3:Dilithium3" \
-    "5:Dilithium5")
-
-KYBER_MODE=$(choose 0 "Kyber 参数集" \
-    "0:全部参数集 (默认)" \
-    "2:Kyber2 (PKE)" \
-    "3:Kyber3 (PKE)" \
-    "5:Kyber5 (PKE)")
-
-MAYO_VARIANT=$(choose 1 "MAYO 参数集" \
-    "1:MAYO-1 (默认)" \
-    "2:MAYO-2" \
-    "3:MAYO-3" \
-    "5:MAYO-5")
-
-NGCC_DOVE_PARAM=$(choose 128 "NGCC DOVE 安全强度" \
-    "128:DOVE-128 (默认)" \
-    "256:DOVE-256" \
-    "512:DOVE-512")
+PARAMETER_ARGS=()
+PARAMETER_SUMMARY=()
+while IFS='|' read -r parameter default choices description <&3; do
+    [ -n "$parameter" ] || continue
+    # The file is trusted build metadata, parsed as data instead of shell code.
+    IFS=',' read -r -a values <<< "$choices"
+    value="$default"
+    if [ "${#values[@]}" -gt 1 ]; then
+        items=()
+        for choice in "${values[@]}"; do items+=("$choice:$choice"); done
+        value=$(choose "$default" "$description" "${items[@]}")
+    fi
+    PARAMETER_ARGS+=("-D${parameter}=${value}")
+    PARAMETER_SUMMARY+=("${parameter}=${value}")
+done 3<<< "$REGISTRY_PARAMETERS"
 
 NGCC_DOVE_BIND_SALT=$(ask_bool "DOVE 把盐绑定进待签目标 (sign-09-1 加固)" OFF)
-
-NGCC_VDOO_PARAM=$(choose 128 "NGCC VDOO 安全强度" \
-    "128:VDOO-128 (默认, GF(16))" \
-    "256:VDOO-256 (GF(256))" \
-    "512:VDOO-512 (GF(256))")
-
-NGCC_FLEXTREE_PARAM=$(choose 160f "NGCC FlexTree 参数集" \
-    "160f:Flextree-160f (默认, 官方提交集)")
-
-NGCC_AIGIS_PARAM=$(choose I "NGCC Aigis-Enc+ 参数集" \
-    "I:Aigis-Enc+-I (默认, 官方提交集)")
-
-NGCC_AIGIS_SIG_PARAM=$(choose I "NGCC Aigis-Sig+ 参数集" \
-    "I:Aigis-Sig+-I (默认, 官方提交集)")
-
-NGCC_AIGIS_SIG_STRICT=$(ask_bool \
-    "Aigis-Sig+ 每个挑战系数使用独立符号位 (sign-01-5 加固; 签名改变, 官方 KAT 不再适用)" OFF)
-
-NGCC_SCLOUD_PARAM=$(choose 128 "NGCC Scloud+ KEM 安全强度" \
-    "128:Scloud+-128 (默认, AES 族)")
-
-NGCC_TSUOV_PARAM=$(choose 128 "NGCC TSUOV 签名安全强度" \
-    "128:TSUOV-128 (默认, 官方 KAT)" \
-    "256:TSUOV-256" \
-    "512:TSUOV-512")
+NGCC_FLEXTREE_STRICT=$(ask_bool "FlexTree 严格尾部位检查 (签名格式改变)" OFF)
+NGCC_AIGIS_SIG_STRICT=$(ask_bool "Aigis-Sig+ 独立挑战符号位 (签名格式改变)" OFF)
 
 if [ "$SANITIZERS" = ON ] && [ "$BUILD_TYPE" != Debug ]; then
     echo
@@ -210,18 +182,10 @@ CMAKE_ARGS=(-S . -B "$BUILD_DIR"
              -DPQC_PERF_TESTS="$PERF_TESTS"
              -DPQC_NATIVE="$NATIVE_OPT"
              -DPQC_SANITIZERS="$SANITIZERS"
-             -DPQC_DILITHIUM_MODE="$DILITHIUM_MODE"
-             -DPQC_KYBER_MODE="$KYBER_MODE"
-             -DPQC_MAYO_VARIANT="$MAYO_VARIANT"
-             -DPQC_NGCC_DOVE_PARAM="$NGCC_DOVE_PARAM"
+             "${PARAMETER_ARGS[@]}"
              -DPQC_NGCC_DOVE_BIND_SALT="$NGCC_DOVE_BIND_SALT"
-             -DPQC_NGCC_VDOO_PARAM="$NGCC_VDOO_PARAM"
-             -DPQC_NGCC_FLEXTREE_PARAM="$NGCC_FLEXTREE_PARAM"
-             -DPQC_NGCC_AIGIS_PARAM="$NGCC_AIGIS_PARAM"
-             -DPQC_NGCC_AIGIS_SIG_PARAM="$NGCC_AIGIS_SIG_PARAM"
-             -DPQC_NGCC_AIGIS_SIG_STRICT="$NGCC_AIGIS_SIG_STRICT"
-             -DPQC_NGCC_SCLOUD_PARAM="$NGCC_SCLOUD_PARAM"
-             -DPQC_NGCC_TSUOV_PARAM="$NGCC_TSUOV_PARAM")
+             -DPQC_NGCC_FLEXTREE_STRICT="$NGCC_FLEXTREE_STRICT"
+             -DPQC_NGCC_AIGIS_SIG_STRICT="$NGCC_AIGIS_SIG_STRICT")
 
 echo
 echo "==================== 选择汇总 ===================="
@@ -237,16 +201,9 @@ printf '正确性测试   : %s\n' "$TESTS"
 printf '性能测试注册 : %s\n' "$PERF_TESTS"
 printf '本机优化     : %s\n' "$NATIVE_OPT"
 printf 'ASan+UBSan   : %s\n' "$SANITIZERS"
-printf 'Dilithium    : %s\n' "$DILITHIUM_MODE"
-printf 'Kyber        : %s\n' "$KYBER_MODE"
-printf 'MAYO         : %s\n' "$MAYO_VARIANT"
-printf 'NGCC DOVE    : %s (绑定盐 %s)\n' "$NGCC_DOVE_PARAM" "$NGCC_DOVE_BIND_SALT"
-printf 'NGCC VDOO    : %s\n' "$NGCC_VDOO_PARAM"
-printf 'NGCC FlexTree: %s\n' "$NGCC_FLEXTREE_PARAM"
-printf 'NGCC Aigis   : %s\n' "$NGCC_AIGIS_PARAM"
-printf 'NGCC AigisSig: %s (严格 %s)\n' "$NGCC_AIGIS_SIG_PARAM" "$NGCC_AIGIS_SIG_STRICT"
-printf 'NGCC Scloud  : %s\n' "$NGCC_SCLOUD_PARAM"
-printf 'NGCC TSUOV   : %s\n' "$NGCC_TSUOV_PARAM"
+for parameter in "${PARAMETER_SUMMARY[@]}"; do printf '参数         : %s\n' "$parameter"; done
+printf '格式开关     : DOVE_BIND_SALT=%s FLEXTREE_STRICT=%s AIGIS_SIG_STRICT=%s\n' \
+    "$NGCC_DOVE_BIND_SALT" "$NGCC_FLEXTREE_STRICT" "$NGCC_AIGIS_SIG_STRICT"
 echo "=================================================="
 echo "执行: cmake ${CMAKE_ARGS[*]}"
 echo

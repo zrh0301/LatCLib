@@ -49,6 +49,52 @@ static const fp16_ctx ntt16_field = {
     3329, 62209, 9, (uint16_t)(((65536u % 3329) * (65536u % 3329)) % 3329)
 };
 
+/* R * 33^bitrev6(i) mod 3329, centered, R=2^16. */
+static const int16_t zetas64_3329[64] = {
+    -1044, -758, 359, 1517, -1422, 1493, 202, -287,
+    182, -1577, -171, 622, -1474, 1468, 1202, 962,
+    1602, 130, 1458, 829, -573, 1325, 264, 383,
+    -1542, 411, 205, 1571, -608, 732, 681, -1017,
+    -1162, 1618, -1469, 126, -320, -666, 8, 516,
+    -652, 1223, 1015, 552, 1293, -1491, -282, -1544,
+    -398, 961, 1508, 725, 1065, 448, -1275, -677,
+    -951, 247, 107, -1421, -90, 853, -830, -271,
+};
+
+void pqc_ntt64(int16_t *a)
+{
+    unsigned k = 1;
+    for (unsigned step = 32; step; step >>= 1) {
+        for (unsigned start = 0; start < 64; start += 2 * step) {
+            const int16_t z = zetas64_3329[k++];
+            for (unsigned j = start; j < start + step; ++j) {
+                const int16_t t = fp16_montgomery_reduce((int32_t)z * a[j + step], &ntt16_field);
+                const int16_t u = a[j];
+                a[j] = fp16_barrett_reduce((int16_t)(u + t), &ntt16_field);
+                a[j + step] = fp16_barrett_reduce((int16_t)(u - t), &ntt16_field);
+            }
+        }
+    }
+}
+
+void pqc_invntt64(int16_t *a)
+{
+    unsigned k = 63;
+    for (unsigned step = 1; step < 64; step <<= 1) {
+        for (unsigned start = 0; start < 64; start += 2 * step) {
+            const int16_t z = zetas64_3329[k--];
+            for (unsigned j = start; j < start + step; ++j) {
+                const int16_t u = a[j];
+                a[j] = fp16_barrett_reduce((int16_t)(u + a[j + step]), &ntt16_field);
+                a[j + step] = fp16_montgomery_reduce((int32_t)z * (a[j + step] - u), &ntt16_field);
+            }
+        }
+    }
+    /* R/64=1024 cancels Montgomery reduction and supplies ordinary 1/64. */
+    for (unsigned j = 0; j < 64; ++j)
+        a[j] = fp16_barrett_reduce(fp16_montgomery_reduce((int32_t)1024 * a[j], &ntt16_field), &ntt16_field);
+}
+
 void pqc_ntt128(int16_t *a)
 {
     unsigned k = 1;
@@ -326,6 +372,15 @@ int pqc_ntt128_blocks_mont_mul(int16_t *out, const int16_t *a, const int16_t *b,
                                 size_t blocks)
 {
     switch (blocks) {
+    case 2:
+        for (size_t i = 0; i < NTT16_DIM; ++i) {
+            int32_t terms[3];
+            mont_mul2(terms, a[i], a[NTT16_DIM+i], b[i], b[NTT16_DIM+i]);
+            out[i] = ntt16_barrett((int16_t)(terms[0] +
+                         ntt16_mont(terms[2] * ntt16_lane_twiddle(i))));
+            out[NTT16_DIM+i] = ntt16_barrett((int16_t)terms[1]);
+        }
+        return 0;
     case 4:
         mont_product4(out, a, b);
         return 0;
@@ -338,4 +393,29 @@ int pqc_ntt128_blocks_mont_mul(int16_t *out, const int16_t *a, const int16_t *b,
     default:
         return -1;
     }
+}
+
+
+/* Adjacent-lane adapters; numerical kernels and twiddle tables remain shared. */
+#include "util/secure_clear.h"
+static void split256(int16_t out[256],const int16_t in[256])
+{for(unsigned i=0;i<128;++i){out[i]=in[2*i];out[128+i]=in[2*i+1];}}
+static void join256(int16_t out[256],const int16_t in[256])
+{for(unsigned i=0;i<128;++i){out[2*i]=in[i];out[2*i+1]=in[128+i];}}
+void pqc_ntt256_interleaved(int16_t a[256])
+{
+    int16_t work[256];split256(work,a);pqc_ntt128_blocks(work,2);join256(a,work);
+    pqc_secure_clear(work,sizeof(work));
+}
+void pqc_invntt256_interleaved_tomont(int16_t a[256])
+{
+    int16_t work[256];split256(work,a);pqc_invntt128_blocks(work,2);
+    for(unsigned i=0;i<256;++i)work[i]=fp16_montgomery_reduce((int32_t)work[i]*ntt16_field.mont_r2,&ntt16_field);
+    join256(a,work);pqc_secure_clear(work,sizeof(work));
+}
+int pqc_ntt256_interleaved_mont_mul(int16_t out[256],const int16_t a[256],const int16_t b[256])
+{
+    int16_t x[256],y[256],z[256];split256(x,a);split256(y,b);
+    int rc=pqc_ntt128_blocks_mont_mul(z,x,y,2);if(!rc)join256(out,z);
+    pqc_secure_clear(x,sizeof(x));pqc_secure_clear(y,sizeof(y));pqc_secure_clear(z,sizeof(z));return rc;
 }

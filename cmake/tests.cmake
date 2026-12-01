@@ -1,7 +1,9 @@
-# Test registration helpers shared by Test/CMakeLists.txt.
+# Test and benchmark helpers shared by the domain files under Test/.
 
-function(pqc_add_test name)
-    cmake_parse_arguments(ARG "" "TIMEOUT" "SOURCES;LIBS;DEFINITIONS;LABELS" ${ARGN})
+# Build an executable without registering a CTest case. Benchmarks and ordinary
+# tests share compile/link setup, while their CTest properties remain separate.
+function(pqc_add_test_executable name)
+    cmake_parse_arguments(ARG "" "" "SOURCES;LIBS;DEFINITIONS" ${ARGN})
     add_executable(${name} ${ARG_SOURCES})
     target_include_directories(${name} PRIVATE "${PROJECT_SOURCE_DIR}/Test")
     if(ARG_LIBS)
@@ -12,6 +14,12 @@ function(pqc_add_test name)
     endif()
     pqc_apply_compile_flags(${name})
     pqc_apply_link_flags(${name})
+endfunction()
+
+function(pqc_add_test name)
+    cmake_parse_arguments(ARG "" "TIMEOUT" "SOURCES;LIBS;DEFINITIONS;LABELS" ${ARGN})
+    pqc_add_test_executable(${name}
+        SOURCES ${ARG_SOURCES} LIBS ${ARG_LIBS} DEFINITIONS ${ARG_DEFINITIONS})
     if(MINGW)
         target_link_options(${name} PRIVATE -Wl,--stack,16777216)
     endif()
@@ -25,6 +33,12 @@ function(pqc_add_test name)
     endif()
     set_tests_properties(${name} PROPERTIES ${test_properties})
     set_property(GLOBAL APPEND PROPERTY PQC_CORRECTNESS_TARGETS ${name})
+endfunction()
+
+# Common NGCC regression policy; module, platform and fault-injection gates
+# remain explicit at each call site. Exceptional timeouts/labels use pqc_add_test.
+function(pqc_add_ngcc_test name)
+    pqc_add_test(${name} ${ARGN} TIMEOUT 600 LABELS ngcc)
 endfunction()
 
 # Records one benchmark for bench.sh/run_performance. Kept separate from CTest

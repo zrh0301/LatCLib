@@ -1,0 +1,9 @@
+#ifndef PQC_TRIQ128_NAMESPACE_H
+#define PQC_TRIQ128_NAMESPACE_H
+#define code_decode pqc_triq128_code_decode
+#define code_encode pqc_triq128_code_encode
+#define compute_generator_poly pqc_triq128_compute_generator_poly
+#define compute_syndromes pqc_triq128_compute_syndromes
+#define reed_solomon_decode pqc_triq128_reed_solomon_decode
+#define reed_solomon_encode pqc_triq128_reed_solomon_encode
+#endif

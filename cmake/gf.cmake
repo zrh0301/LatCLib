@@ -47,8 +47,12 @@ pqc_apply_compile_flags(pqc_gf_kernels_obj)
 pqc_add_variants(pqc_gf
     SOURCES
         src/gf/gf16.c
+        src/gf/gf256_11d.c
+        src/gf/gf2ext.c
+        src/gf/gf256_1f5.c
         src/gf/gf16_matrix.c
         src/gf/gf31.c
+        src/gf/fp127.c
         src/gf/gf31_matrix.c
         src/gf/mod_pow2.c
         src/gf/common/vector.c

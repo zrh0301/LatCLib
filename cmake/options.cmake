@@ -1,5 +1,6 @@
 # Build options, module selection and parameter validation.
 # All public switches use the PQC_ prefix, following the relic-toolkit style.
+include("${CMAKE_CURRENT_LIST_DIR}/modules.cmake")
 
 set(PQC_ARCH "AUTO" CACHE STRING "Target architecture: AUTO, X64 or A64")
 set_property(CACHE PQC_ARCH PROPERTY STRINGS AUTO X64 A64)
@@ -13,12 +14,13 @@ set_property(CACHE PQC_GF_BACKEND PROPERTY STRINGS AUTO AVX2 GFNI NEON)
 set(PQC_AES "AUTO" CACHE STRING "AES backend: AUTO, C or NI")
 set_property(CACHE PQC_AES PROPERTY STRINGS AUTO C NI)
 
-set(PQC_WITH "ALL" CACHE STRING
-    "Modules to build: ALL or a list of DILITHIUM, KYBER, SNOVA_R2, SNOVA_R3, MAYO, MQOM, NGCC_DOVE, NGCC_VDOO, NGCC_FLEXTREE, NGCC_AIGIS, NGCC_AIGIS_SIG, NGCC_SCLOUD, NGCC_TSUOV")
+string(REPLACE ";" ", " PQC_MODULE_CHOICES "${PQC_ALL_MODULES}")
+set(PQC_WITH "ALL" CACHE STRING "Modules to build: ALL or a list of ${PQC_MODULE_CHOICES}")
 
 option(PQC_SHLIB "Build shared libraries" ON)
 option(PQC_STLIB "Build static libraries" ON)
 option(PQC_TESTS "Build automated tests" ON)
+option(PQC_LONG_TESTS "Enable multi-gigabyte input regressions on Unix" OFF)
 option(PQC_PERF_TESTS "Enable performance tests in CTest" OFF)
 option(PQC_INSTALL "Generate installation rules" ON)
 option(PQC_NATIVE "Optimize for the build host CPU" OFF)
@@ -31,7 +33,6 @@ if(NOT PQC_SHLIB AND NOT PQC_STLIB)
 endif()
 
 # Expand PQC_WITH into one boolean per module.
-set(PQC_ALL_MODULES DILITHIUM KYBER SNOVA_R2 SNOVA_R3 MAYO MQOM NGCC_DOVE NGCC_VDOO NGCC_FLEXTREE NGCC_AIGIS NGCC_AIGIS_SIG NGCC_SCLOUD NGCC_TSUOV)
 string(TOUPPER "${PQC_WITH}" PQC_WITH_UPPER)
 string(REPLACE "," ";" PQC_WITH_UPPER "${PQC_WITH_UPPER}")
 
@@ -60,119 +61,73 @@ foreach(module ${PQC_WITH_EFFECTIVE})
 endforeach()
 list(REMOVE_DUPLICATES PQC_WITH_EFFECTIVE)
 
-if(NOT PQC_WITH_DILITHIUM AND NOT PQC_WITH_KYBER AND
-   NOT PQC_WITH_SNOVA_R2 AND NOT PQC_WITH_SNOVA_R3 AND
-   NOT PQC_WITH_MAYO AND NOT PQC_WITH_MQOM AND
-   NOT PQC_WITH_NGCC_DOVE AND NOT PQC_WITH_NGCC_VDOO AND
-   NOT PQC_WITH_NGCC_FLEXTREE AND NOT PQC_WITH_NGCC_AIGIS AND
-   NOT PQC_WITH_NGCC_AIGIS_SIG AND NOT PQC_WITH_NGCC_SCLOUD AND
-   NOT PQC_WITH_NGCC_TSUOV)
+if(NOT PQC_WITH_EFFECTIVE)
     message(FATAL_ERROR "PQC_WITH selects no module")
 endif()
 
-# Algorithm parameter sets, kept under their traditional names.
-set(PQC_DILITHIUM_MODE 0 CACHE STRING "Dilithium parameter set: 0=all, 2, 3, or 5")
-set(PQC_KYBER_MODE 0 CACHE STRING "Kyber parameter set: 0=all, 2, 3, or 5")
-set_property(CACHE PQC_DILITHIUM_MODE PROPERTY STRINGS 0 2 3 5)
-set_property(CACHE PQC_KYBER_MODE PROPERTY STRINGS 0 2 3 5)
-if(NOT PQC_DILITHIUM_MODE MATCHES "^(0|2|3|5)$")
-    message(FATAL_ERROR "PQC_DILITHIUM_MODE must be 0, 2, 3, or 5")
-endif()
-if(NOT PQC_KYBER_MODE MATCHES "^(0|2|3|5)$")
-    message(FATAL_ERROR "PQC_KYBER_MODE must be 0, 2, 3, or 5")
-endif()
+# Registry parameters retain their original cache names, defaults and C types.
+foreach(parameter IN LISTS PQC_PARAMETER_OPTIONS)
+    set(${parameter} "${${parameter}_DEFAULT}" CACHE STRING "${${parameter}_DESCRIPTION}")
+    set_property(CACHE ${parameter} PROPERTY STRINGS ${${parameter}_VALUES})
+endforeach()
 
-set(PQC_MAYO_VARIANT "1" CACHE STRING "MAYO parameter: 1, 2, 3, 5")
-set_property(CACHE PQC_MAYO_VARIANT PROPERTY STRINGS 1 2 3 5)
-if(NOT PQC_MAYO_VARIANT MATCHES "^(1|2|3|5)$")
-    message(FATAL_ERROR "PQC_MAYO_VARIANT must be 1, 2, 3, or 5")
+# Former public spelling remains accepted; expose the precise AES profile.
+if(PQC_NGCC_SCLOUD_PARAM STREQUAL "128")
+    set(PQC_NGCC_SCLOUD_PARAM "128-AES" CACHE STRING
+        "${PQC_NGCC_SCLOUD_PARAM_DESCRIPTION}" FORCE)
 endif()
+foreach(parameter IN LISTS PQC_PARAMETER_OPTIONS)
+    list(FIND ${parameter}_VALUES "${${parameter}}" parameter_index)
+    if(parameter_index EQUAL -1)
+        string(REPLACE ";" ", " choices "${${parameter}_VALUES}")
+        message(FATAL_ERROR "${parameter} must be one of: ${choices}")
+    endif()
+endforeach()
 
-set(PQC_MQOM_SECURITY "128" CACHE STRING "MQOM security: 128, 192, 256")
-set(PQC_MQOM_FIELD "4" CACHE STRING "MQOM log2 field size: 1, 2, 4, 8")
-set(PQC_MQOM_ROUNDS "3" CACHE STRING "MQOM rounds: 3 or 5")
-set(PQC_MQOM_TRADEOFF "0" CACHE STRING "MQOM tradeoff: 0=fast, 1=short")
-set_property(CACHE PQC_MQOM_SECURITY PROPERTY STRINGS 128 192 256)
-set_property(CACHE PQC_MQOM_FIELD PROPERTY STRINGS 1 2 4 8)
-set_property(CACHE PQC_MQOM_ROUNDS PROPERTY STRINGS 3 5)
-set_property(CACHE PQC_MQOM_TRADEOFF PROPERTY STRINGS 0 1)
-if(NOT PQC_MQOM_SECURITY MATCHES "^(128|192|256)$" OR
-   NOT PQC_MQOM_FIELD MATCHES "^(1|2|4|8)$" OR
-   NOT PQC_MQOM_ROUNDS MATCHES "^(3|5)$" OR
-   NOT PQC_MQOM_TRADEOFF MATCHES "^[01]$")
-    message(FATAL_ERROR "Invalid MQOM parameters")
-endif()
-
-set(PQC_NGCC_DOVE_PARAM "128" CACHE STRING "NGCC DOVE security level: 128, 256, 512")
-set_property(CACHE PQC_NGCC_DOVE_PARAM PROPERTY STRINGS 128 256 512)
 option(PQC_NGCC_DOVE_BIND_SALT
     "Bind the DOVE signature salt into the target (sign-09-1 hardening)" OFF)
-if(NOT PQC_NGCC_DOVE_PARAM MATCHES "^(128|256|512)$")
-    message(FATAL_ERROR "PQC_NGCC_DOVE_PARAM must be 128, 256, or 512")
-endif()
-
-set(PQC_NGCC_VDOO_PARAM "128" CACHE STRING "NGCC VDOO security level: 128, 256, 512")
-set_property(CACHE PQC_NGCC_VDOO_PARAM PROPERTY STRINGS 128 256 512)
-if(NOT PQC_NGCC_VDOO_PARAM MATCHES "^(128|256|512)$")
-    message(FATAL_ERROR "PQC_NGCC_VDOO_PARAM must be 128, 256, or 512")
-endif()
-
-set(PQC_NGCC_FLEXTREE_PARAM "160f" CACHE STRING
-    "NGCC FlexTree parameter set: 160f (the submitted default; each other set ships its own PORS table)")
-set_property(CACHE PQC_NGCC_FLEXTREE_PARAM PROPERTY STRINGS 160f)
-if(NOT PQC_NGCC_FLEXTREE_PARAM STREQUAL "160f")
-    message(FATAL_ERROR "PQC_NGCC_FLEXTREE_PARAM currently supports only 160f")
-endif()
 option(PQC_NGCC_FLEXTREE_STRICT
     "Check the exact OTS trailing bits (sign-11-7); signatures change, so the published KAT no longer applies" OFF)
-
-set(PQC_NGCC_AIGIS_PARAM "I" CACHE STRING
-    "NGCC Aigis-Enc+ parameter set: I (the submitted default)")
-set_property(CACHE PQC_NGCC_AIGIS_PARAM PROPERTY STRINGS I)
-if(NOT PQC_NGCC_AIGIS_PARAM STREQUAL "I")
-    message(FATAL_ERROR "PQC_NGCC_AIGIS_PARAM currently supports only I")
-endif()
-
-set(PQC_NGCC_AIGIS_SIG_PARAM "I" CACHE STRING
-    "NGCC Aigis-Sig+ parameter set: I (the submitted default)")
-set_property(CACHE PQC_NGCC_AIGIS_SIG_PARAM PROPERTY STRINGS I)
-if(NOT PQC_NGCC_AIGIS_SIG_PARAM STREQUAL "I")
-    message(FATAL_ERROR "PQC_NGCC_AIGIS_SIG_PARAM currently supports only I")
-endif()
 option(PQC_NGCC_AIGIS_SIG_STRICT
     "Give every challenge coefficient its own sign bit (sign-01-5); signatures change, so the published KAT no longer applies" OFF)
 
-set(PQC_NGCC_SCLOUD_PARAM "128" CACHE STRING
-    "NGCC Scloud+ KEM security level: 128 (the submitted default)")
-set_property(CACHE PQC_NGCC_SCLOUD_PARAM PROPERTY STRINGS 128)
-if(NOT PQC_NGCC_SCLOUD_PARAM STREQUAL "128")
-    message(FATAL_ERROR "PQC_NGCC_SCLOUD_PARAM currently supports only 128")
-endif()
+# Generated configuration keeps all public feature/parameter macros, including
+# disabled modules. Text summaries contain metadata only, never getter pointers.
+set(PQC_CONF_MODULE_DEFINES "")
+set(PQC_CONF_MODULES_TEXT "")
+set(PQC_PACKAGE_COMPONENTS "")
+foreach(module IN LISTS PQC_ALL_MODULES)
+    string(TOLOWER "${module}" module_lower)
+    set(PQC_CONF_WITH_${module} ${PQC_WITH_${module}})
+    set(enabled 0)
+    if(PQC_WITH_${module})
+        set(enabled 1)
+        string(APPEND PQC_CONF_MODULES_TEXT "${module_lower} ")
+    endif()
+    string(APPEND PQC_CONF_MODULE_DEFINES "#define PQC_CONF_WITH_${module} ${enabled}\n")
+    string(APPEND PQC_PACKAGE_COMPONENTS "set(pqc_${module_lower}_FOUND ${enabled})\n")
+endforeach()
+string(STRIP "${PQC_CONF_MODULES_TEXT}" PQC_CONF_MODULES_TEXT)
 
-set(PQC_NGCC_TSUOV_PARAM "128" CACHE STRING
-    "NGCC TSUOV signature security level: 128, 256 or 512")
-set_property(CACHE PQC_NGCC_TSUOV_PARAM PROPERTY STRINGS 128 256 512)
-if(NOT PQC_NGCC_TSUOV_PARAM MATCHES "^(128|256|512)$")
-    message(FATAL_ERROR "PQC_NGCC_TSUOV_PARAM must be 128, 256, or 512")
+set(PQC_CONF_PARAMETER_DEFINES "")
+set(PQC_CONF_PARAMETERS_TEXT "")
+foreach(parameter IN LISTS PQC_PARAMETER_OPTIONS)
+    string(REGEX REPLACE "^PQC_" "" parameter_suffix "${parameter}")
+    string(TOLOWER "${parameter_suffix}" parameter_label)
+    set(value "${${parameter}}")
+    if(${parameter}_C_TYPE STREQUAL "STRING")
+        set(value "\"${value}\"")
+    endif()
+    string(APPEND PQC_CONF_PARAMETER_DEFINES "#define PQC_CONF_${parameter_suffix} ${value}\n")
+    string(APPEND PQC_CONF_PARAMETERS_TEXT "${parameter_label}=${${parameter}} ")
+endforeach()
+if(PQC_NGCC_FLEXTREE_STRICT)
+    string(APPEND PQC_CONF_PARAMETERS_TEXT "ngcc_flextree_strict=1 ")
 endif()
-
-# Values consumed by inc/pqc_conf.h.in.
-set(PQC_CONF_WITH_DILITHIUM ${PQC_WITH_DILITHIUM})
-set(PQC_CONF_WITH_KYBER ${PQC_WITH_KYBER})
-set(PQC_CONF_WITH_SNOVA_R2 ${PQC_WITH_SNOVA_R2})
-set(PQC_CONF_WITH_SNOVA_R3 ${PQC_WITH_SNOVA_R3})
-set(PQC_CONF_WITH_MAYO ${PQC_WITH_MAYO})
-set(PQC_CONF_WITH_MQOM ${PQC_WITH_MQOM})
-set(PQC_CONF_WITH_NGCC_DOVE ${PQC_WITH_NGCC_DOVE})
-set(PQC_CONF_WITH_NGCC_VDOO ${PQC_WITH_NGCC_VDOO})
-set(PQC_CONF_WITH_NGCC_FLEXTREE ${PQC_WITH_NGCC_FLEXTREE})
-set(PQC_CONF_WITH_NGCC_AIGIS ${PQC_WITH_NGCC_AIGIS})
-set(PQC_CONF_WITH_NGCC_AIGIS_SIG ${PQC_WITH_NGCC_AIGIS_SIG})
-set(PQC_CONF_WITH_NGCC_SCLOUD ${PQC_WITH_NGCC_SCLOUD})
-set(PQC_CONF_WITH_NGCC_TSUOV ${PQC_WITH_NGCC_TSUOV})
-set(PQC_CONF_NGCC_AIGIS_SIG_PARAM "${PQC_NGCC_AIGIS_SIG_PARAM}")
-set(PQC_CONF_NGCC_SCLOUD_PARAM "${PQC_NGCC_SCLOUD_PARAM}")
-set(PQC_CONF_NGCC_TSUOV_PARAM "${PQC_NGCC_TSUOV_PARAM}")
+if(PQC_NGCC_AIGIS_SIG_STRICT)
+    string(APPEND PQC_CONF_PARAMETERS_TEXT "ngcc_aigis_sig_strict=1 ")
+endif()
+string(STRIP "${PQC_CONF_PARAMETERS_TEXT}" PQC_CONF_PARAMETERS_TEXT)
 set(PQC_CONF_NGCC_FLEXTREE_STRICT ${PQC_NGCC_FLEXTREE_STRICT})
 set(PQC_CONF_NGCC_AIGIS_SIG_STRICT ${PQC_NGCC_AIGIS_SIG_STRICT})
 set(PQC_CONF_BUILD_SHARED ${PQC_SHLIB})

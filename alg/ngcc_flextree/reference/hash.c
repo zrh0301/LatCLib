@@ -2,6 +2,7 @@
 #include <stdint.h>
 #include <string.h>
 #include <stdlib.h>
+#include <limits.h>
 
 #include "address.h"
 #include "params.h"
@@ -38,6 +39,11 @@ int gen_message_random(unsigned char *R, const unsigned char *sk_prf,
 {
     (void)ctx;
     
+    /* Reject lengths before the allocation size or the hash's bit length can
+     * wrap. The ABI uses unsigned long long even on narrower size_t targets. */
+    if (mlen > SIZE_MAX - 2 * SPX_N ||
+        mlen > ULLONG_MAX / 8 - 2 * SPX_N)
+        return -1;
     unsigned long long total_bytes = 2 * SPX_N + mlen;
     unsigned char *buf = (unsigned char *)malloc(total_bytes);
     if (buf == NULL) {
@@ -46,21 +52,24 @@ int gen_message_random(unsigned char *R, const unsigned char *sk_prf,
 
     memcpy(buf, sk_prf, SPX_N);
     memcpy(buf + SPX_N, optrand, SPX_N);
-    memcpy(buf + 2 * SPX_N, m, mlen);
+    if (mlen != 0)
+        memcpy(buf + 2 * SPX_N, m, mlen);
 
     unsigned long long in_len_bits = total_bytes * 8;
 
+    int result;
     if (SPX_N <= 32) {
         unsigned char temp_out[32];
-        sm3hash(256, buf, in_len_bits, temp_out);
-        memcpy(R, temp_out, SPX_N);
+        result = sm3hash(256, buf, in_len_bits, temp_out);
+        if (result == 0)
+            memcpy(R, temp_out, SPX_N);
     } else {
         unsigned long long out_len_bits = (unsigned long long)SPX_N * 8;
-        pseudoXOF(out_len_bits, buf, in_len_bits, R);
+        result = pseudoXOF(out_len_bits, buf, in_len_bits, R);
     }
 
     free(buf);
-    return 0;
+    return result == 0 ? 0 : -1;
 }
 
 static int hash_message_digest(unsigned char *buf_out, const unsigned char *R, const unsigned char *pk,
@@ -72,6 +81,9 @@ static int hash_message_digest(unsigned char *buf_out, const unsigned char *R, c
 #define SPX_LEAF_BYTES ((SPX_LEAF_BITS + 7) / 8)
 #define SPX_DGST_BYTES (SPX_PORS_FP_MSG_BYTES + SPX_TREE_BYTES + SPX_LEAF_BYTES)
 
+    if (mlen > SIZE_MAX - SPX_N - SPX_PK_BYTES ||
+        mlen > ULLONG_MAX / 8 - SPX_N - SPX_PK_BYTES)
+        return -1;
     unsigned long long total_bytes = SPX_N + SPX_PK_BYTES + mlen;
     unsigned char *buf = (unsigned char *)malloc(total_bytes);
     if (buf == NULL) {
@@ -80,15 +92,16 @@ static int hash_message_digest(unsigned char *buf_out, const unsigned char *R, c
 
     memcpy(buf, R, SPX_N);
     memcpy(buf + SPX_N, pk, SPX_PK_BYTES);
-    memcpy(buf + SPX_N + SPX_PK_BYTES, m, mlen);
+    if (mlen != 0)
+        memcpy(buf + SPX_N + SPX_PK_BYTES, m, mlen);
 
     unsigned long long in_len_bits = total_bytes * 8;
     unsigned long long out_len_bits = (unsigned long long)SPX_DGST_BYTES * 8;
 
-    pseudoXOF(out_len_bits, buf, in_len_bits, buf_out);
+    int result = pseudoXOF(out_len_bits, buf, in_len_bits, buf_out);
 
     free(buf);
-    return 0;
+    return result == 0 ? 0 : -1;
 }
 
 

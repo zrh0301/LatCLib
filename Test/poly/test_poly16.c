@@ -62,7 +62,7 @@ int main(void)
 {
     fp16_ctx ctx;
     int16_t a[512], b[512], r[512];
-    uint8_t buf[6 * 512 / 4 + 8];
+    uint8_t buf[8 * 512 / 4 + 8];
 
     CHECK(fp16_init(&ctx, Q) == 0);
     CHECK(ctx.mont_r2 == 1353);
@@ -132,6 +132,11 @@ int main(void)
         CHECK(r[i] == 0);
     }
 
-    puts("poly16: arithmetic, to-montgomery and split CBD passed");
+    for (unsigned eta = 0; eta <= 8; ++eta) {
+        for (size_t i = 0; i < sizeof(buf); ++i) buf[i] = (uint8_t)next_random();
+        fp16_poly_cbd_contiguous(r, 511, eta ? buf : NULL, eta);
+        for (size_t i = 0; i < 511; ++i) CHECK(r[i] == cbd_reference(buf, eta, i));
+    }
+    puts("poly16: arithmetic, to-montgomery and split/contiguous CBD passed");
     return 0;
 }

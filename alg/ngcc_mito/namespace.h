@@ -1,0 +1,40 @@
+#ifndef PQC_MITO_NAMESPACE_H
+#define PQC_MITO_NAMESPACE_H
+#define code_decode pqc_mito_code_decode
+#define code_encode pqc_mito_code_encode
+#define compute_generator_poly pqc_mito_compute_generator_poly
+#define compute_syndromes pqc_mito_compute_syndromes
+#define encode pqc_mito_encode
+#define expand_and_sum pqc_mito_expand_and_sum
+#define fft pqc_mito_fft
+#define fft_retrieve_error_poly pqc_mito_fft_retrieve_error_poly
+#define find_peaks pqc_mito_find_peaks
+#define hadamard pqc_mito_hadamard
+#define hash_g pqc_mito_hash_g
+#define hash_h pqc_mito_hash_h
+#define hash_i pqc_mito_hash_i
+#define hash_j pqc_mito_hash_j
+#define mito_c_kem_from_string pqc_mito_mito_c_kem_from_string
+#define mito_c_kem_to_string pqc_mito_mito_c_kem_to_string
+#define mito_dk_pke_from_string pqc_mito_mito_dk_pke_from_string
+#define mito_ek_pke_from_string pqc_mito_mito_ek_pke_from_string
+#define mito_pke_decrypt pqc_mito_mito_pke_decrypt
+#define mito_pke_encrypt pqc_mito_mito_pke_encrypt
+#define mito_pke_keygen pqc_mito_mito_pke_keygen
+#define reed_muller_decode pqc_mito_reed_muller_decode
+#define reed_muller_encode pqc_mito_reed_muller_encode
+#define reed_solomon_decode pqc_mito_reed_solomon_decode
+#define reed_solomon_encode pqc_mito_reed_solomon_encode
+#define vect_add pqc_mito_vect_add
+#define vect_compare pqc_mito_vect_compare
+#define vect_generate_random_support pqc_mito_vect_generate_random_support
+#define vect_mul pqc_mito_vect_mul
+#define vect_mul_1 pqc_mito_vect_mul_1
+#define vect_mul_2 pqc_mito_vect_mul_2
+#define vect_mul_4 pqc_mito_vect_mul_4
+#define vect_sample_fixed_weight pqc_mito_vect_sample_fixed_weight
+#define vect_set_random pqc_mito_vect_set_random
+#define vect_truncate pqc_mito_vect_truncate
+#define xof_get_bytes pqc_mito_xof_get_bytes
+#define xof_init pqc_mito_xof_init
+#endif

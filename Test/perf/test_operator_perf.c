@@ -12,6 +12,7 @@
 #include "gf/gf16.h"
 #include "gf/gf16_matrix.h"
 #include "gf/gf31.h"
+#include "gf/gf256_11d.h"
 #include "gf/gf31_matrix.h"
 #include "gf/mod_pow2.h"
 #include "gf/byte_matrix.h"
@@ -255,6 +256,12 @@ int main(int argc, char **argv) {
              gf_c[0] = gf16_inv(gf_a[(i % 15) + 1]));
     RUN_CASE("gf31_add", "GF31 add", ROUNDS, q31_out[0],
              q31_out[0] = gf31_add(q31_a[i & 63], q31_b[(i + 1) & 63]));
+    RUN_CASE("gf256_11d_mul", "GF256/11d multiply", ROUNDS, gf_c[0],
+             gf_c[0] = pqc_gf256_11d_mul((uint8_t)i, (uint8_t)(i >> 8)));
+    RUN_CASE("gf256_11d_sqr", "GF256/11d square", ROUNDS, gf_c[0],
+             gf_c[0] = pqc_gf256_11d_sqr((uint8_t)i));
+    RUN_CASE("gf256_11d_inv", "GF256/11d inverse", ROUNDS, gf_c[0],
+             gf_c[0] = pqc_gf256_11d_inv((uint8_t)i));
     RUN_CASE("gf31_mul", "GF31 multiply", ROUNDS, q31_out[0],
              q31_out[0] = gf31_mul(q31_a[i & 63], q31_b[(i + 1) & 63]));
     RUN_CASE("gf31_inv", "GF31 inverse", ROUNDS, q31_out[0],

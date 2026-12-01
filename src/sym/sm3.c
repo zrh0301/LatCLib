@@ -251,6 +251,9 @@ int sm3_update(sm3_ctx *md, const void *input, size_t ilen)
     md->bytes[0] += (uint32_t)ilen;
     if (md->bytes[0] < (uint32_t)ilen)
         md->bytes[1]++;
+    /* A single size_t update may span more than 2^32 bytes. Cast before
+     * shifting so the same expression is also defined on 32-bit targets. */
+    md->bytes[1] += (uint32_t)((uint64_t)ilen >> 32);
 
     if (left && ilen >= fill)
     {

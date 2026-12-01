@@ -69,14 +69,20 @@ static void generate_Pi2(uint8_t *Pi2, const uint8_t *seed_pk, uint32_t i) {
     pseudoXOFwithSeedAndCounter(out_len, seed_pk, DOVE_PK_SEED_BYTES, DOVE_L + i, Pi2);
 }
 
-static void derive_seedpk_T(uint8_t *seed_pk, uint8_t *T, const uint8_t *seed_sk) {
+static int derive_seedpk_T(uint8_t *seed_pk, uint8_t *T, const uint8_t *seed_sk) {
     size_t out_len = DOVE_PK_SEED_BYTES + DOVE_V * DOVE_O;
     uint8_t *out = malloc(out_len);
-    pseudoXOF(out_len*8, seed_sk, DOVE_SK_SEED_BYTES*8, out);
+    if (out == NULL)
+        return -1;
+    if (pseudoXOF(out_len*8, seed_sk, DOVE_SK_SEED_BYTES*8, out) != 0) {
+        free(out);
+        return -1;
+    }
 
     memcpy(seed_pk, out, DOVE_PK_SEED_BYTES);
     memcpy(T, out + DOVE_PK_SEED_BYTES, DOVE_V * DOVE_O);
     free(out);
+    return 0;
 }
 
 int sig_keygen(
@@ -85,11 +91,16 @@ int sig_keygen(
 {
     // uint8_t seed_sk[DOVE_SK_SEED_BYTES]={0x2c, 0xdc, 0xe3, 0xd6, 0x97, 0xaf, 0x37, 0x16, 0xa9, 0xb3, 0xcd, 0xf0, 0x68, 0xb4, 0x3e, 0x51, 0x38, 0x46, 0xe1, 0x7c, 0xc9, 0xfd, 0x42, 0x79,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00};
     uint8_t seed_sk[DOVE_SK_SEED_BYTES];
-    get_random_number(&drng_algorithm, seed_sk, (unsigned long long)DOVE_SK_SEED_BYTES*8 );
+    if (get_random_number(&drng_algorithm, seed_sk,
+                          (unsigned long long)DOVE_SK_SEED_BYTES * 8) != 0)
+        return -1;
     uint8_t seed_pk[DOVE_PK_SEED_BYTES];
     uint8_t *T = malloc(DOVE_V * DOVE_O);
     if (!T) return -1;
-    derive_seedpk_T(seed_pk, T, seed_sk);
+    if (derive_seedpk_T(seed_pk, T, seed_sk) != 0) {
+        free(T);
+        return -1;
+    }
 
     uint8_t *Ak[DOVE_L];
     uint8_t *Bk[DOVE_L]; // O×V
@@ -164,9 +175,14 @@ int sig_sign(
 
     const uint8_t *seed_sk = sk;
     uint8_t *T = malloc(DOVE_V * DOVE_O);
+    if (T == NULL)
+        return -1;
 
     uint8_t seed_pk[DOVE_PK_SEED_BYTES];
-    derive_seedpk_T(seed_pk, T, seed_sk);
+    if (derive_seedpk_T(seed_pk, T, seed_sk) != 0) {
+        free(T);
+        return -1;
+    }
 
     // 计算消息哈希 t
     uint8_t t[DOVE_M];

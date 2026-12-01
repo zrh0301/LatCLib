@@ -178,6 +178,7 @@ int main(void)
         CHECK(mod_q(blocks[i]) == mod_q(blocks_orig[i]));
     }
 
+    CHECK(test_product(2) == 0);
     CHECK(test_product(4) == 0);
     CHECK(test_product(8) == 0);
     CHECK(test_product(16) == 0);

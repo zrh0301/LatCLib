@@ -144,7 +144,7 @@ static int check_tables(ntt_plan *plan)
 {
     int32_t q = plan->ring.field.q;
     unsigned int width = q == 3329 ? 7 : 8;
-    int32_t root = q == 3329 ? 17 : 1753;
+    int32_t root = q == 3329 ? 17 : q == 2081281 ? 1477 : 1753;
     int32_t r = mod(INT64_C(4294967296), q);
     CHECK(plan->block_degree == (256 >> plan->layers));
     CHECK(plan->zetas_count == (size_t)1 << plan->layers);
@@ -156,6 +156,24 @@ static int check_tables(ntt_plan *plan)
     }
     int32_t inv_length = power(1 << plan->layers, (uint32_t)q - 2, q);
     CHECK(plan->inverse_scale == mod((int64_t)mod((int64_t)r * r, q) * inv_length, q));
+    return 0;
+}
+
+static int check_direct_evaluation(ntt_plan *plan)
+{
+    if (plan->layers != 8) return 0;
+    int32_t q = plan->ring.field.q;
+    int32_t root = q == 2081281 ? 1477 : 1753;
+    poly a, transformed;
+    random_poly(a, q);
+    memcpy(transformed, a, sizeof(a));
+    poly_ntt(transformed, plan);
+    for (unsigned i = 0; i < 256; ++i) {
+        int32_t point = power(root, 2 * bitreverse(i, 8) + 1, q);
+        int64_t value = 0;
+        for (int j = 255; j >= 0; --j) value = mod(value * point + a[j], q);
+        CHECK(mod(transformed[i], q) == value);
+    }
     return 0;
 }
 
@@ -284,8 +302,8 @@ static int check_large_accumulation(ntt_plan *plan)
 
 int main(void)
 {
-    const int32_t primes[] = {3329, 8380417, 8380417};
-    const int layers[] = {7, 7, 8};
+    const int32_t primes[] = {3329, 8380417, 8380417, 2081281};
+    const int layers[] = {7, 7, 8, 8};
     CHECK(check_invalid_contexts() == 0);
     for (size_t i = 0; i < sizeof(primes) / sizeof(primes[0]); ++i) {
         ntt_plan original, copied;
@@ -293,6 +311,7 @@ int main(void)
         copied = original;
         memset(&original, 0, sizeof(original));
         CHECK(check_tables(&copied) == 0);
+        CHECK(check_direct_evaluation(&copied) == 0);
         CHECK(check_polynomials(&copied) == 0);
         CHECK(check_matrices(&copied) == 0);
         CHECK(check_large_accumulation(&copied) == 0);

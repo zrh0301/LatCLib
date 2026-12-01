@@ -7,7 +7,9 @@
  * ICCS NGCC public review, sign-09: sign-09-3 (out-of-bounds reads) is fixed in
  * the reference sources, and sign-09-1 (unauthenticated salt) can be fixed at
  * build time with PQC_NGCC_DOVE_BIND_SALT. sign-09-2 and sign-09-4 are gaps in
- * the submitted security proof; they have no code-level fix. */
+ * the submitted security proof; they have no code-level fix.
+ * Secret-seed generation and secret-key expansion propagate RNG, allocation,
+ * and XOF failures before writing key/signature outputs. */
 
 #include "SIG_AlgorithmInstance.h"
 #include "core/pqc_signature.h"

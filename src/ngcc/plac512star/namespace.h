@@ -1,0 +1,30 @@
+#ifndef PQC_PLAC_NAMESPACE_H
+#define PQC_PLAC_NAMESPACE_H
+#define Decode_m pqc_plac_Decode_m
+#define Encode_m pqc_plac_Encode_m
+#define PKE_Decrypt pqc_plac_PKE_Decrypt
+#define PKE_Encrypt pqc_plac_PKE_Encrypt
+#define PKE_KeyGen pqc_plac_PKE_KeyGen
+#define R1_SC_arr pqc_plac_R1_SC_arr
+#define decode_polar pqc_plac_decode_polar
+#define encode_polar_N16 pqc_plac_encode_polar_N16
+#define encode_polar_N2 pqc_plac_encode_polar_N2
+#define encode_polar_N4 pqc_plac_encode_polar_N4
+#define encode_polar_N8 pqc_plac_encode_polar_N8
+#define encode_polar_opt pqc_plac_encode_polar_opt
+#define encode_polar_ref pqc_plac_encode_polar_ref
+#define fft_within_bound_int16 pqc_plac_fft_within_bound_int16
+#define info_nodes pqc_plac_info_nodes
+#define pack_c2_dbit pqc_plac_pack_c2_dbit
+#define polar pqc_plac_polar
+#define poly_compress pqc_plac_poly_compress
+#define poly_compress_c2 pqc_plac_poly_compress_c2
+#define poly_decompress pqc_plac_poly_decompress
+#define poly_decompress_c2 pqc_plac_poly_decompress_c2
+#define poly_generate_tenary pqc_plac_poly_generate_tenary
+#define poly_generate_uniformQ pqc_plac_poly_generate_uniformQ
+#define polyvec_compress pqc_plac_polyvec_compress
+#define polyvec_decompress pqc_plac_polyvec_decompress
+#define real_fft_unique_raw_i16 pqc_plac_real_fft_unique_raw_i16
+#define unpack_c2_dbit pqc_plac_unpack_c2_dbit
+#endif

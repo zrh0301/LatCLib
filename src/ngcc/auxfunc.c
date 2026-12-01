@@ -12,6 +12,7 @@ other purposes.
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
+#include <limits.h>
 #include "ngcc/auxfunc.h"
 #include "sym/sm3.h"
 
@@ -22,6 +23,19 @@ other purposes.
 #define MEMORY_ALLOCATION_FAILED -2
 #define HASH_FAILED -3
 #define INVALID_DIGESTBITLEN -4
+#define INVALID_INPUT -5
+
+/* Account for the largest prefix/suffix before adding bit lengths or
+ * converting an allocation size to size_t. Division avoids ceil overflow. */
+static int input_fits(const unsigned char *msg, unsigned long long bits,
+                     unsigned long long extra_bits)
+{
+	unsigned long long total;
+	if ((msg == NULL && bits != 0) || bits > ULLONG_MAX - extra_bits)
+		return 0;
+	total = bits + extra_bits;
+	return total / 8 + (total % 8 != 0) <= SIZE_MAX;
+}
 
 #define FF1(x, y, z) ((x) ^ (y) ^ (z))
 #define FF2(x, y, z) (((x) & (y)) | ((x) & (z)) | ((y) & (z)))
@@ -172,7 +186,9 @@ static void sm3_bit(const unsigned char *msg, unsigned long long msg_bitlen, uns
 
 void pqc_ngcc_sm3_bit(const unsigned char *msg, unsigned long long msg_bitlen, unsigned char *dgst)
 {
-	sm3_bit(msg, msg_bitlen, dgst);
+	if (dgst == NULL || !input_fits(msg, msg_bitlen, 0))
+		return;
+	sm3_bit(msg != NULL ? msg : (const unsigned char *)"", msg_bitlen, dgst);
 }
 
 // key = SM3(UTF-8("3.14159265358979")) || SM3(UTF-8("2.71828182845904"))
@@ -253,6 +269,7 @@ static int pseudohash_512(const unsigned char *msg, unsigned long long msg_len_b
 	if (hmac(cascade_0200_msg, 16 + msg_len_bits, key, key_len_bits, k1) != 0)
 	{
 		fprintf(stderr, "ERROR: HMAC failed at %s, line %d. \n", __FILE__, __LINE__);
+		free(cascade_0200_msg);
 		return HASH_FAILED;
 	}
 	// h1
@@ -262,6 +279,7 @@ static int pseudohash_512(const unsigned char *msg, unsigned long long msg_len_b
 	if (cascade_msg_0200 == NULL)
 	{
 		fprintf(stderr, "ERROR: Memory allocation failed at %s, line %d. \n", __FILE__, __LINE__);
+		free(cascade_0200_msg);
 		return MEMORY_ALLOCATION_FAILED;
 	}
 	memcpy(cascade_msg_0200, msg, (msg_len_bits + 7) / 8);
@@ -310,6 +328,7 @@ static int pseudohash_768(const unsigned char *msg, unsigned long long msg_len_b
 	if (hmac(cascade_0300_msg, 16 + msg_len_bits, key, key_len_bits, k1) != 0)
 	{
 		fprintf(stderr, "ERROR: HMAC failed at %s, line %d. \n", __FILE__, __LINE__);
+		free(cascade_0300_msg);
 		return HASH_FAILED;
 	}
 	// h1
@@ -319,6 +338,7 @@ static int pseudohash_768(const unsigned char *msg, unsigned long long msg_len_b
 	if (cascade_msg_0300 == NULL)
 	{
 		fprintf(stderr, "ERROR: Memory allocation failed at %s, line %d. \n", __FILE__, __LINE__);
+		free(cascade_0300_msg);
 		return MEMORY_ALLOCATION_FAILED;
 	}
 	memcpy(cascade_msg_0300, msg, (msg_len_bits + 7) / 8);
@@ -341,6 +361,8 @@ static int pseudohash_768(const unsigned char *msg, unsigned long long msg_len_b
 	if (hmac(h1, (sizeof(h1) / sizeof(h1[0])) * 8, key, key_len_bits, k2) != 0)
 	{
 		fprintf(stderr, "ERROR: HMAC failed at %s, line %d. \n", __FILE__, __LINE__);
+		free(cascade_0300_msg);
+		free(cascade_msg_0300);
 		return HASH_FAILED;
 	}
 	// h2
@@ -382,6 +404,7 @@ static int pseudohash_1024(const unsigned char *msg, unsigned long long msg_len_
 	if (hmac(cascade_0400_msg, 16 + msg_len_bits, key, key_len_bits, k1) != 0)
 	{
 		fprintf(stderr, "ERROR: HMAC failed at %s, line %d. \n", __FILE__, __LINE__);
+		free(cascade_0400_msg);
 		return HASH_FAILED;
 	}
 	// h1
@@ -391,6 +414,7 @@ static int pseudohash_1024(const unsigned char *msg, unsigned long long msg_len_
 	if (cascade_msg_0400 == NULL)
 	{
 		fprintf(stderr, "ERROR: Memory allocation failed at %s, line %d. \n", __FILE__, __LINE__);
+		free(cascade_0400_msg);
 		return MEMORY_ALLOCATION_FAILED;
 	}
 	memcpy(cascade_msg_0400, msg, (msg_len_bits + 7) / 8);
@@ -412,6 +436,8 @@ static int pseudohash_1024(const unsigned char *msg, unsigned long long msg_len_
 	if (hmac(h1, (sizeof(h1) / sizeof(h1[0])) * 8, key, key_len_bits, k2) != 0)
 	{
 		fprintf(stderr, "ERROR: HMAC failed at %s, line %d. \n", __FILE__, __LINE__);
+		free(cascade_0400_msg);
+		free(cascade_msg_0400);
 		return HASH_FAILED;
 	}
 	// h2
@@ -425,6 +451,8 @@ static int pseudohash_1024(const unsigned char *msg, unsigned long long msg_len_
 	if (hmac(h2, (sizeof(h2) / sizeof(h2[0])) * 8, key, key_len_bits, k3) != 0)
 	{
 		fprintf(stderr, "ERROR: HMAC failed at %s, line %d. \n", __FILE__, __LINE__);
+		free(cascade_0400_msg);
+		free(cascade_msg_0400);
 		return HASH_FAILED;
 	}
 	// h3
@@ -438,6 +466,8 @@ static int pseudohash_1024(const unsigned char *msg, unsigned long long msg_len_
 	if (hmac(h3, (sizeof(h3) / sizeof(h3[0])) * 8, key, key_len_bits, k4) != 0)
 	{
 		fprintf(stderr, "ERROR: HMAC failed at %s, line %d. \n", __FILE__, __LINE__);
+		free(cascade_0400_msg);
+		free(cascade_msg_0400);
 		return HASH_FAILED;
 	}
 	// h4
@@ -460,6 +490,10 @@ static int pseudohash_1024(const unsigned char *msg, unsigned long long msg_len_
 
 int sm3hash(int digest_len_bits, const unsigned char *msg, unsigned long long msg_len_bits, unsigned char *digest)
 {
+	if (digest == NULL || !input_fits(msg, msg_len_bits, 0))
+		return INVALID_INPUT;
+	if (msg == NULL)
+		msg = (const unsigned char *)"";
 	if (digest_len_bits == 256)
 	{
 		sm3_bit(msg, msg_len_bits, digest);
@@ -474,6 +508,11 @@ int sm3hash(int digest_len_bits, const unsigned char *msg, unsigned long long ms
 
 int pseudohash(int digest_len_bits, const unsigned char *msg, unsigned long long msg_len_bits, unsigned char *digest)
 {
+	/* The longest message hash is HMAC's 512-bit pad plus the 16-bit tag. */
+	if (digest == NULL || !input_fits(msg, msg_len_bits, L1 + 16))
+		return INVALID_INPUT;
+	if (msg == NULL)
+		msg = (const unsigned char *)"";
 	if (digest_len_bits == 512)
 	{
 		return pseudohash_512(msg, msg_len_bits, digest);
@@ -496,6 +535,15 @@ int pseudohash(int digest_len_bits, const unsigned char *msg, unsigned long long
 // GB/T 32918.4-2016 Section 5.4.3
 int pseudoXOF(unsigned long long output_len_bits, const unsigned char *msg, unsigned long long msg_len_bits, unsigned char *output)
 {
+	if (!input_fits(msg, msg_len_bits, 32) ||
+		(output == NULL && output_len_bits != 0) ||
+		output_len_bits >= (1ULL << 40) - (1ULL << 8) ||
+		(output_len_bits + 255) / 8 > SIZE_MAX)
+		return INVALID_INPUT;
+	if (output_len_bits == 0)
+		return XOF_SUCCESS;
+	if (msg == NULL)
+		msg = (const unsigned char *)"";
 	unsigned int ct = 1;
 	unsigned char *cascade_msg_ct;
 	cascade_msg_ct = (unsigned char *)malloc((msg_len_bits + 7) / 8 + 4);
@@ -509,6 +557,7 @@ int pseudoXOF(unsigned long long output_len_bits, const unsigned char *msg, unsi
 	if (K == NULL)
 	{
 		fprintf(stderr, "ERROR: Memory allocation failed at %s, line %d. \n", __FILE__, __LINE__);
+		free(cascade_msg_ct);
 		return MEMORY_ALLOCATION_FAILED;
 	}
 
@@ -531,7 +580,8 @@ int pseudoXOF(unsigned long long output_len_bits, const unsigned char *msg, unsi
 			cascade_msg_ct[(msg_len_bits + 7) / 8 + 2] = ((ct << (24 - (msg_len_bits % 8))) & 0xffffffff) >> 24;
 			cascade_msg_ct[(msg_len_bits + 7) / 8 + 3] = ((ct << (32 - (msg_len_bits % 8))) & 0xffffffff) >> 24;
 		}
-		sm3_bit(cascade_msg_ct, msg_len_bits + 32, K + i * 32);
+		/* Widen before multiplying: valid 64-bit allocations may exceed 4 GiB. */
+		sm3_bit(cascade_msg_ct, msg_len_bits + 32, K + (size_t)i * 32);
 		ct++;
 	}
 	memcpy(output, K, (output_len_bits + 7) / 8);

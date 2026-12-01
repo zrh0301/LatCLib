@@ -1311,25 +1311,25 @@ static void oqs_aes256_ctr_enc_sch_ni(const uint8_t *iv, const size_t iv_len, co
 int AES128_CTR(unsigned char *output, size_t outputByteLen, const unsigned char *input, size_t inputByteLen) {
 	assert(inputByteLen > 0);
 	const uint8_t iv[16] = {0};
-	void *schedule = NULL;
-	oqs_aes128_load_schedule_ni(input, &schedule);
-	oqs_aes128_ctr_enc_sch_ni(iv, 16, schedule, output, outputByteLen);
-	oqs_aes128_free_schedule_ni(schedule);
+	aes128ctx_ schedule;
+	aes128ni_setkey_encrypt(input, schedule.sk_exp);
+	oqs_aes128_ctr_enc_sch_ni(iv, 16, &schedule, output, outputByteLen);
+	pqc_secure_clear(&schedule, sizeof(schedule));
 	return (int)outputByteLen;
 }
 
 void AES128_ECB(const unsigned char *key, const uint8_t *input, unsigned char *output, size_t num) {
-	void *schedule = NULL;
-	oqs_aes128_load_schedule_ni(key, &schedule);
-	oqs_aes128_ecb_enc_sch_ni(input, num, schedule, output);
-	oqs_aes128_free_schedule_ni(schedule);
+	aes128ctx_ schedule;
+	aes128ni_setkey_encrypt(key, schedule.sk_exp);
+	oqs_aes128_ecb_enc_sch_ni(input, num, &schedule, output);
+	pqc_secure_clear(&schedule, sizeof(schedule));
 }
 
 void AES256_ECB(const unsigned char *key, const uint8_t *input, unsigned char *output) {
-	void *schedule = NULL;
-	oqs_aes256_load_schedule_ni(key, &schedule);
-	oqs_aes256_ecb_enc_sch_ni(input, 16, schedule, output);
-	oqs_aes256_free_schedule_ni(schedule);
+	aes256ctx_ schedule;
+	aes256ni_setkey_encrypt(key, schedule.sk_exp);
+	oqs_aes256_ecb_enc_sch_ni(input, 16, &schedule, output);
+	pqc_secure_clear(&schedule, sizeof(schedule));
 }
 
 #else
@@ -1337,25 +1337,67 @@ void AES256_ECB(const unsigned char *key, const uint8_t *input, unsigned char *o
 int AES128_CTR(unsigned char *output, size_t outputByteLen, const unsigned char *input, size_t inputByteLen) {
 	assert(inputByteLen > 0);
 	const uint8_t iv[16] = {0};
-	void *schedule = NULL;
-	oqs_aes128_load_schedule_c(input, &schedule);
-	oqs_aes128_ctr_enc_sch_c(iv, 16, schedule, output, outputByteLen);
-	oqs_aes128_free_schedule_c(schedule);
+	aes128ctx schedule;
+	uint64_t skey[22];
+	br_aes_ct64_keysched(skey, input, 16);
+	br_aes_ct64_skey_expand(schedule.sk_exp, skey, 10);
+	oqs_aes128_ctr_enc_sch_c(iv, 16, &schedule, output, outputByteLen);
+	pqc_secure_clear(skey, sizeof(skey));
+	pqc_secure_clear(&schedule, sizeof(schedule));
 	return (int)outputByteLen;
 }
 
 void AES128_ECB(const unsigned char *key, const uint8_t *input, unsigned char *output, size_t num) {
-	void *schedule = NULL;
-	oqs_aes128_load_schedule_c(key, &schedule);
-	oqs_aes128_ecb_enc_sch_c(input, num, schedule, output);
-	oqs_aes128_free_schedule_c(schedule);
+	aes128ctx schedule;
+	uint64_t skey[22];
+	br_aes_ct64_keysched(skey, key, 16);
+	br_aes_ct64_skey_expand(schedule.sk_exp, skey, 10);
+	oqs_aes128_ecb_enc_sch_c(input, num, &schedule, output);
+	pqc_secure_clear(skey, sizeof(skey));
+	pqc_secure_clear(&schedule, sizeof(schedule));
 }
 
 void AES256_ECB(const unsigned char *key, const uint8_t *input, unsigned char *output) {
-	void *schedule = NULL;
-	oqs_aes256_load_schedule_c(key, &schedule);
-	oqs_aes256_ecb_enc_sch_c(input, 16, schedule, output);
-	oqs_aes256_free_schedule_c(schedule);
+	aes256ctx schedule;
+	uint64_t skey[30];
+	br_aes_ct64_keysched(skey, key, 32);
+	br_aes_ct64_skey_expand(schedule.sk_exp, skey, 14);
+	oqs_aes256_ecb_enc_sch_c(input, 16, &schedule, output);
+	pqc_secure_clear(skey, sizeof(skey));
+	pqc_secure_clear(&schedule, sizeof(schedule));
 }
 
 #endif
+
+int pqc_aes192_init(pqc_aes192_ctx *ctx, const uint8_t key[24]) {
+    uint64_t compressed[26];
+    if (!ctx || !key) return -1;
+    br_aes_ct64_keysched(compressed, key, 24);
+    br_aes_ct64_skey_expand(ctx->round_keys, compressed, 12);
+    pqc_secure_clear(compressed, sizeof(compressed));
+    return 0;
+}
+
+int pqc_aes192_ecb(const pqc_aes192_ctx *ctx, uint8_t *out,
+                   const uint8_t *in, size_t blocks) {
+    uint32_t words[16] = {0};
+    uint8_t tail[64];
+    if (!ctx || blocks > SIZE_MAX / 16 || (blocks && (!in || !out))) return -1;
+    while (blocks >= 4) {
+        br_range_dec32le(words, 16, in);
+        aes_ecb4x(out, words, ctx->round_keys, 12);
+        blocks -= 4; in += 64; out += 64;
+    }
+    if (blocks) {
+        br_range_dec32le(words, blocks * 4, in);
+        aes_ecb4x(tail, words, ctx->round_keys, 12);
+        memcpy(out, tail, blocks * 16);
+    }
+    pqc_secure_clear(words, sizeof(words));
+    pqc_secure_clear(tail, sizeof(tail));
+    return 0;
+}
+
+void pqc_aes192_clear(pqc_aes192_ctx *ctx) {
+    if (ctx) pqc_secure_clear(ctx, sizeof(*ctx));
+}

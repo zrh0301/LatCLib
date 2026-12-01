@@ -17,7 +17,7 @@ typedef struct {
 } ntt_plan;
 
 /* Supported public configurations: (q,n,layers) = (8380417,256,8),
- * (8380417,256,7), (3329,256,7). No implicit fallback or arbitrary roots.
+ * (8380417,256,7), (3329,256,7), (2081281,256,8). No implicit fallback or arbitrary roots.
  * Return 0 on success, -1 for unsupported/invalid input; leave out unchanged.
  * Forward output uses bit-reversed blocks of block_degree coefficients.
  * Forward preserves Montgomery exponent; mul_ntt subtracts one exponent;

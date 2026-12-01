@@ -17,7 +17,7 @@ static const int32_t mont_invn =
 
 int32_t pqc_q4171_montgomery_reduce(int64_t a)
 {
-    int32_t t = (int32_t)a * (int32_t)QINV;
+    int32_t t = (int32_t)((uint32_t)a * QINV);
     return (int32_t)((a - (int64_t)t * PQC_Q4171) >> 32);
 }
 
@@ -31,8 +31,7 @@ int32_t pqc_q4171_barrett_reduce(int32_t a)
 int32_t pqc_q4171_general_reduce(int32_t a)
 {
     int32_t t = (int32_t)(((int64_t)a * 2159079753) >> 53);
-    t *= PQC_Q4171;
-    return a - t;
+    return (int32_t)((int64_t)a - (int64_t)t * PQC_Q4171);
 }
 
 int32_t pqc_q4171_amod(int32_t a)

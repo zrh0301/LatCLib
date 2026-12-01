@@ -1,0 +1,17 @@
+#ifndef PQC_HARE_NAMESPACE_H
+#define PQC_HARE_NAMESPACE_H
+#define ciphertext_compress pqc_hare_ref_ciphertext_compress
+#define ciphertext_decompress pqc_hare_ref_ciphertext_decompress
+#define code_decode pqc_hare_ref_code_decode
+#define code_encode pqc_hare_ref_code_encode
+#define compute_generator_poly pqc_hare_ref_compute_generator_poly
+#define encode pqc_hare_ref_encode
+#define expand_and_sum pqc_hare_ref_expand_and_sum
+#define find_peak_and_second_peak pqc_hare_ref_find_peak_and_second_peak
+#define find_peaks pqc_hare_ref_find_peaks
+#define hadamard pqc_hare_ref_hadamard
+#define reed_muller_decode pqc_hare_ref_reed_muller_decode
+#define reed_muller_encode pqc_hare_ref_reed_muller_encode
+#define reed_solomon_decode pqc_hare_ref_reed_solomon_decode
+#define reed_solomon_encode pqc_hare_ref_reed_solomon_encode
+#endif

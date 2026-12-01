@@ -14,11 +14,11 @@
 #define PQC_Q4171 4171777
 #define PQC_Q4171_N 512
 
-/* a / 2^32 modulo q, result in (-q, q). */
+/* a / 2^32 modulo q, result in (-q, q); -2^31*q <= a < 2^31*q. */
 int32_t pqc_q4171_montgomery_reduce(int64_t a);
 /* Barrett reduction, valid for |a| < 460138740. */
 int32_t pqc_q4171_barrett_reduce(int32_t a);
-/* Reduction valid for the whole int32 range. */
+/* Reduction valid for the whole int32 range; result in [0, q], not canonical. */
 int32_t pqc_q4171_general_reduce(int32_t a);
 /* Canonical [0, q) and centred (-q/2, q/2] representatives, |a| < q. */
 int32_t pqc_q4171_amod(int32_t a);

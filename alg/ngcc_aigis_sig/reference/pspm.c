@@ -6,13 +6,13 @@
 #include "polyvec.h"
 #include "params.h"
 
-static inline uint64_t load64(uint8_t *t) {
+static inline uint64_t load64(const void *t) {
     uint64_t r;
     memcpy(&r, t, sizeof(uint64_t));
     return r;
 }
 
-static inline void store64(uint8_t *t, uint64_t r) {
+static inline void store64(void *t, uint64_t r) {
     memcpy(t, &r, sizeof(uint64_t));
 }
 
@@ -128,9 +128,7 @@ void emulate_cs2(polyveck *r, const poly *c, const uint16_t s2_table[PARAM_K][PA
 {
     uint16_t w[PARAM_N];
     uint64_t f, e;
-    uint64_t *s64;
-    uint64_t *w64 = (uint64_t *) w;
-    uint16_t *stable16;
+    const uint16_t *stable16;
 
     for (int k = 0; k < PARAM_K; k++)
     {
@@ -140,7 +138,6 @@ void emulate_cs2(polyveck *r, const poly *c, const uint16_t s2_table[PARAM_K][PA
             if (c->coeffs[i] != 0)
             {
                 stable16 = s2_table[k] + PARAM_N - i + (PARAM_N & (c->coeffs[i] >> 31));
-                s64 = stable16;
                 for (int j = 0; j < PARAM_N / 4; j++)
                 {
                     f = load64(w + j * 4);
@@ -162,7 +159,7 @@ void emulate_cs2(polyveck *r, const poly *c, const uint8_t s2_table[PARAM_K][PAR
 {
 
     uint8_t w[PARAM_N];
-    uint8_t *stable8;
+    const uint8_t *stable8;
 
     for (int k = 0; k < PARAM_K; k++)
     {

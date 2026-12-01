@@ -18,11 +18,14 @@ typedef struct {
     unsigned char reseed_counter[PQC_NGCC_DRNG_SEEDLEN];
 } DRNG_ctx;
 
-/* seed_len_bytes must not exceed the DRNG block size. */
+/* Seed length counts bytes (the submission KATs also use 64-byte seeds).
+ * Return 0 on success, nonzero on invalid input or allocation failure.
+ * Failure leaves drng unchanged. NULL seed is valid only for zero length. */
 int init_random_number(DRNG_ctx *drng, const unsigned char *seed,
                        unsigned long long seed_len_bytes);
 
-/* random_number_len_bits counts output bits. */
+/* random_number_len_bits counts output bits. NULL output is valid only for
+ * zero length; a zero-length request does not advance the generator. */
 int get_random_number(DRNG_ctx *drng, unsigned char *random_number,
                       unsigned long long random_number_len_bits);
 

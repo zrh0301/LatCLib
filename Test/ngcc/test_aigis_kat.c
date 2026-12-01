@@ -8,6 +8,7 @@
 
 #include "api.h"
 #include "ngcc/drng.h"
+#include "test_tempfile.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -71,6 +72,7 @@ static int generate(FILE *out)
     unsigned char *ct;
     unsigned char *ss;
     unsigned char *ss1;
+    int status = -1;
 
     for (int i = 0; i < SEED_LEN_BYTES / 4; i++)
         memcpy(nonce + 4 * i, "seed", 4);
@@ -83,19 +85,14 @@ static int generate(FILE *out)
     ss = calloc(KEM_BYTES, 1);
     ss1 = calloc(KEM_BYTES, 1);
     if (pk == NULL || sk == NULL || ct == NULL || ss == NULL || ss1 == NULL) {
-        free(pk);
-        free(sk);
-        free(ct);
-        free(ss);
-        free(ss1);
-        return -1;
+        goto cleanup;
     }
 
     for (int i = 0; i < 10; i++) {
         fprintf(out, "Count = %d\n", i);
         if (get_random_number(&drng_seed, seed, SEED_LEN_BYTES * 8) != 0) {
             fprintf(stderr, "seed generation failed\n");
-            return -1;
+            goto cleanup;
         }
         fprintf(out, "Seed_Len = %d\n", SEED_LEN_BYTES);
         print_hex(out, "Seed = ", seed, SEED_LEN_BYTES);
@@ -103,7 +100,7 @@ static int generate(FILE *out)
         if (init_random_number(&pqc_ngcc_aigis_drng, seed, SEED_LEN_BYTES) != 0 ||
             mkem_keygen(pk, sk) != 0) {
             fprintf(stderr, "Aigis keygen failed\n");
-            return -1;
+            goto cleanup;
         }
         print_len(out, "PK_Len = ", KEM_PUBLICKEYBYTES);
         print_hex(out, "PK = ", pk, KEM_PUBLICKEYBYTES);
@@ -118,7 +115,7 @@ static int generate(FILE *out)
             memcmp(ct, ct_direct, sizeof(ct_direct)) != 0 ||
             memcmp(ss, ss1, KEM_BYTES) != 0) {
             fprintf(stderr, "Aigis encapsulation failed\n");
-            return -1;
+            goto cleanup;
         }
         print_len(out, "CT_Len = ", KEM_CIPHERTEXTBYTES);
         print_hex(out, "CT = ", ct, KEM_CIPHERTEXTBYTES);
@@ -127,53 +124,63 @@ static int generate(FILE *out)
 
         if (mkem_dec(sk, ct, ss1) != 0 || memcmp(ss, ss1, KEM_BYTES) != 0) {
             fprintf(stderr, "Aigis decapsulation mismatch\n");
-            return -1;
+            goto cleanup;
         }
         fprintf(out, "\n");
     }
 
+    status = 0;
+cleanup:
     free(pk);
     free(sk);
     free(ct);
     free(ss);
     free(ss1);
-    return 0;
+    return status;
 }
 
 int main(void)
 {
-    FILE *produced = tmpfile();
+    int status = 1;
+    unsigned char *got = NULL, *want = NULL;
+    size_t want_len = 0;
+    FILE *produced = pqc_test_tmpfile();
     if (produced == NULL) {
         fprintf(stderr, "cannot create temporary file\n");
-        return 1;
+        goto cleanup;
     }
     if (generate(produced) != 0) {
         fprintf(stderr, "KAT generation failed\n");
-        return 1;
+        goto cleanup;
     }
 
     if (fflush(produced) != 0 || fseek(produced, 0, SEEK_END) != 0) {
         fprintf(stderr, "cannot rewind temporary file\n");
-        return 1;
+        goto cleanup;
     }
     long produced_len = ftell(produced);
-    unsigned char *got = malloc((size_t)produced_len);
+    if (produced_len < 0) {
+        fprintf(stderr, "cannot determine generated KAT length\n");
+        goto cleanup;
+    }
+    got = malloc(produced_len != 0 ? (size_t)produced_len : 1);
     if (got == NULL || fseek(produced, 0, SEEK_SET) != 0 ||
         fread(got, 1, (size_t)produced_len, produced) != (size_t)produced_len) {
         fprintf(stderr, "cannot read back generated KAT\n");
-        return 1;
+        goto cleanup;
     }
 
-    size_t want_len = 0;
-    unsigned char *want = read_file(PQC_AIGIS_KAT_FILE, &want_len);
+    want = read_file(PQC_AIGIS_KAT_FILE, &want_len);
     if (want == NULL) {
         fprintf(stderr, "cannot open %s\n", PQC_AIGIS_KAT_FILE);
-        return 1;
+        goto cleanup;
     }
 
-    if ((size_t)produced_len != want_len ||
+    const size_t got_len = pqc_test_normalize_crlf(got, (size_t)produced_len);
+    want_len = pqc_test_normalize_crlf(want, want_len);
+    if (got_len != want_len ||
         memcmp(got, want, want_len) != 0) {
-        size_t limit = (size_t)produced_len < want_len ? (size_t)produced_len : want_len;
+        size_t limit = got_len < want_len ? got_len : want_len;
         size_t i = 0;
         while (i < limit && got[i] == want[i])
             i++;
@@ -184,15 +191,23 @@ int main(void)
         fprintf(stderr,
                 "KAT mismatch at line %lu (offset %zu): generated %zu bytes, "
                 "expected %zu bytes\n",
-                line, i, (size_t)produced_len, want_len);
-        if (i < (size_t)produced_len)
+                line, i, got_len, want_len);
+        if (i < got_len)
             fprintf(stderr, "generated: %02X\n", got[i]);
         if (i < want_len)
             fprintf(stderr, "expected : %02X\n", want[i]);
-        return 1;
+        goto cleanup;
     }
 
-    printf("Aigis-Enc+ KAT matches %s (%zu bytes)\n",
-           PQC_AIGIS_KAT_FILE, want_len);
-    return 0;
+    status = 0;
+cleanup:
+    free(got);
+    free(want);
+    if (produced != NULL && fclose(produced) != 0) {
+        fprintf(stderr, "cannot close generated KAT\n");
+        status = 1;
+    }
+    if (status == 0)
+        printf("Aigis-Enc+ KAT matches %s (%zu bytes)\n", PQC_AIGIS_KAT_FILE, want_len);
+    return status;
 }

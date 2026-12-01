@@ -4,6 +4,10 @@
 #include "gf_config.h"
 #include <string.h>
 
+/* Do not skip private coefficients when they are zero (sign-33-5).
+ * This only removes the direct coefficient-dependent skips. Diagonal solving,
+ * retries and the shared field/matrix routines still need a separate
+ * constant-time assessment. */
 static int solve_diagonal_eq(uint8_t *y, int diag_eq_idx,
                               const uint8_t *t, const sk_t *sk)
 {
@@ -19,8 +23,7 @@ static int solve_diagonal_eq(uint8_t *y, int diag_eq_idx,
         // Index of the monomial t_j * t_diag_var_idx
         int monom_idx = j * VDOO_N + diag_var_idx - j * (j + 1) / 2;
         uint8_t coeff = gfv_get_ele(sk->F, monom_idx * VDOO_M + i);
-        if (coeff != 0)
-            A_coeff ^= gfv_mul(coeff, gfv_get_ele(y, j));
+        A_coeff ^= gfv_mul(coeff, gfv_get_ele(y, j));
     }
 
     // VV, constant terms (B)
@@ -31,8 +34,7 @@ static int solve_diagonal_eq(uint8_t *y, int diag_eq_idx,
             // Index of the monomial t_j * t_k
             int monom_idx = j * VDOO_N + k - j * (j + 1) / 2;
             uint8_t coeff = gfv_get_ele(sk->F, monom_idx * VDOO_M + i);
-            if (coeff != 0)
-                B_const ^= gfv_mul(coeff, gfv_mul(gfv_get_ele(y, j), gfv_get_ele(y, k)));
+            B_const ^= gfv_mul(coeff, gfv_mul(gfv_get_ele(y, j), gfv_get_ele(y, k)));
         }
     }
 
@@ -83,8 +85,7 @@ static void substitute_fixed_vars(uint8_t *A_oil, uint8_t *b_oil,
             {
                 int monom_idx = i * VDOO_N + oil_k - i * (i + 1) / 2;
                 uint8_t c = gfv_get_ele(sk->F, monom_idx * VDOO_M + eq);
-                if (c != 0)
-                    coeff ^= gfv_mul(c, gfv_get_ele(y, i));
+                coeff ^= gfv_mul(c, gfv_get_ele(y, i));
             }
             A_oil[j * n_oil + k] = coeff;
         }
@@ -99,10 +100,9 @@ static void substitute_fixed_vars(uint8_t *A_oil, uint8_t *b_oil,
                 //                 = coeff(i, k) * y[i]*y[k] (y[i] and y[ k] known)
                 int monom_idx = i * VDOO_N + k - i * (i + 1) / 2;
                 uint8_t c = gfv_get_ele(sk->F, monom_idx * VDOO_M + eq);
-                if (c != 0)
-                    constant ^= gfv_mul(c,
-                                    gfv_mul(gfv_get_ele(y, i),
-                                            gfv_get_ele(y, k)));
+                constant ^= gfv_mul(c,
+                                gfv_mul(gfv_get_ele(y, i),
+                                        gfv_get_ele(y, k)));
             }
         }
         // b[i] = t[i] - C = t[i] + C = t[i] ^ C, in GF(2^l)

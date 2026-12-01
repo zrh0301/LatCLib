@@ -13,6 +13,7 @@ other purposes.
 #include "tsuov_core.h"
 #include "ngcc/drng.h"
 #include <string.h>
+#include <stdlib.h>
 
 extern DRNG_ctx drng_algorithm;
 
@@ -119,20 +120,25 @@ int sig_verify(unsigned char *pk, unsigned long long pk_len_bytes,
 
     size_t pk_pool_bits = 0;
     TSUOV_SEED seed_pk;
-    static TSUOV_P3 P3;
+    /* P3 is public, but must remain owned by this verification call. */
+    TSUOV_P3 *P3 = malloc(sizeof(*P3));
+    if (P3 == NULL)
+        return -2;
+    int result = -1;
 
     restore_TSUOV_SEED(pk, &pk_pool_bits, seed_pk);
     /* sign-31-6: reject the unused field code 31 and non-zero padding. */
-    if (restore_TSUOV_P3(pk, &pk_pool_bits, P3) != 0)
-        return -1;
+    if (restore_TSUOV_P3(pk, &pk_pool_bits, *P3) != 0)
+        goto cleanup;
 
     size_t sig_pool_bits = 0;
     TSUOV_SIGNATURE sig;
     if (restore_TSUOV_SIGNATURE(sn, &sig_pool_bits, sig) != 0)
-        return -1;
+        goto cleanup;
 
-    int rc = TSUOV_Verify(seed_pk, P3, m, (size_t)m_len_bytes, sig);
-    if (rc < 0)
-        return -2;
-    return rc ? 0 : -1;
+    int rc = TSUOV_Verify(seed_pk, *P3, m, (size_t)m_len_bytes, sig);
+    result = rc < 0 ? -2 : (rc ? 0 : -1);
+cleanup:
+    free(P3);
+    return result;
 }

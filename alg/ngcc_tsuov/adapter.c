@@ -21,6 +21,11 @@
  *     unused code 31 and non-zero public-key padding bits.
  *   - sign-31-8 (ignored placeholder-XOF failures) is fixed by propagating the
  *     status of pseudoXOF/pseudohash and of every PRG allocation.
+ *   - sign-31-9 (shared P3 verification workspace) is fixed by allocating P3
+ *     per verification call. Public signing also seeds the DRNG on every call,
+ *     so signing an imported key does not depend on prior key generation.
+ *     Key generation and signing still share the global DRNG and must be
+ *     serialized; this is not a general thread-safety claim.
  *   - sign-31-1 (512-bit prehash) and sign-31-7 (128-bit salt bound) are
  *     specification/proof issues with no code-level fix.
  *
@@ -72,6 +77,9 @@ static int sign_adapter(uint8_t *out, size_t *len, const uint8_t *m, size_t n,
 {
     unsigned long long sn_len = sig_get_sn_len_bytes();
     if (n > SIZE_MAX - CRYPTO_BYTES)
+        return -1;
+    /* Signing a loaded key must not depend on an earlier keypair call. */
+    if (seed_drng() != 0)
         return -1;
     if (sig_sign((unsigned char *)sk, sig_get_sk_len_bytes(),
                  (unsigned char *)m, n, out, &sn_len) != 0)

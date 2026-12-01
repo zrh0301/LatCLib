@@ -9,6 +9,8 @@
  * Local changes to the reference layer:
  *   - hash.c propagates allocation failures instead of signing with an
  *     unwritten randomizer and digest (sign-11-9);
+ *   - message hashing also propagates auxiliary-hash failures and rejects
+ *     lengths whose allocation size or byte-to-bit conversion would overflow;
  *   - pors_fp.c rejects non-zero padding in the unused authentication-node
  *     suffix (sign-11-5);
  *   - wots.c checks the specification's digit sum instead of its complement

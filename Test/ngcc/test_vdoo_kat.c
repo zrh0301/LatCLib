@@ -8,6 +8,7 @@
 
 #include "SIG_AlgorithmInstance.h"
 #include "ngcc/drng.h"
+#include "test_tempfile.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -139,38 +140,46 @@ out:
 
 int main(void)
 {
-    FILE *produced = tmpfile();
+    int status = 1;
+    unsigned char *got = NULL, *want = NULL;
+    size_t want_len = 0;
+    FILE *produced = pqc_test_tmpfile();
     if (produced == NULL) {
         fprintf(stderr, "cannot create temporary file\n");
-        return 1;
+        goto cleanup;
     }
     if (generate(produced) != 0) {
         fprintf(stderr, "KAT generation failed\n");
-        return 1;
+        goto cleanup;
     }
 
     if (fflush(produced) != 0 || fseek(produced, 0, SEEK_END) != 0) {
         fprintf(stderr, "cannot rewind temporary file\n");
-        return 1;
+        goto cleanup;
     }
     long produced_len = ftell(produced);
-    unsigned char *got = malloc((size_t)produced_len);
+    if (produced_len < 0) {
+        fprintf(stderr, "cannot determine generated KAT length\n");
+        goto cleanup;
+    }
+    got = malloc(produced_len != 0 ? (size_t)produced_len : 1);
     if (got == NULL || fseek(produced, 0, SEEK_SET) != 0 ||
         fread(got, 1, (size_t)produced_len, produced) != (size_t)produced_len) {
         fprintf(stderr, "cannot read back generated KAT\n");
-        return 1;
+        goto cleanup;
     }
 
-    size_t want_len = 0;
-    unsigned char *want = read_file(PQC_VDOO_KAT_FILE, &want_len);
+    want = read_file(PQC_VDOO_KAT_FILE, &want_len);
     if (want == NULL) {
         fprintf(stderr, "cannot open %s\n", PQC_VDOO_KAT_FILE);
-        return 1;
+        goto cleanup;
     }
 
-    if ((size_t)produced_len != want_len ||
+    const size_t got_len = pqc_test_normalize_crlf(got, (size_t)produced_len);
+    want_len = pqc_test_normalize_crlf(want, want_len);
+    if (got_len != want_len ||
         memcmp(got, want, want_len) != 0) {
-        size_t limit = (size_t)produced_len < want_len ? (size_t)produced_len : want_len;
+        size_t limit = got_len < want_len ? got_len : want_len;
         size_t i = 0;
         while (i < limit && got[i] == want[i])
             i++;
@@ -181,14 +190,23 @@ int main(void)
         fprintf(stderr,
                 "KAT mismatch at line %lu (offset %zu): generated %zu bytes, "
                 "expected %zu bytes\n",
-                line, i, (size_t)produced_len, want_len);
-        if (i < (size_t)produced_len)
+                line, i, got_len, want_len);
+        if (i < got_len)
             fprintf(stderr, "generated: %02X\n", got[i]);
         if (i < want_len)
             fprintf(stderr, "expected : %02X\n", want[i]);
-        return 1;
+        goto cleanup;
     }
 
-    printf("VDOO KAT matches %s (%zu bytes)\n", PQC_VDOO_KAT_FILE, want_len);
-    return 0;
+    status = 0;
+cleanup:
+    free(got);
+    free(want);
+    if (produced != NULL && fclose(produced) != 0) {
+        fprintf(stderr, "cannot close generated KAT\n");
+        status = 1;
+    }
+    if (status == 0)
+        printf("VDOO KAT matches %s (%zu bytes)\n", PQC_VDOO_KAT_FILE, want_len);
+    return status;
 }

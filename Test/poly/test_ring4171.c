@@ -2,6 +2,7 @@
 #include "poly/fp32.h"
 
 #include <stdio.h>
+#include <limits.h>
 #include <string.h>
 
 #define CHECK(condition) do { \
@@ -32,6 +33,22 @@ static int congruent(int64_t a, int64_t b)
 
 int main(void)
 {
+    /* Defined arithmetic at low-word overflow and signed-int boundaries. */
+    const int64_t mont_edges[] = {0, 1, -1, 5, -5, Q, -Q, INT32_MIN, INT32_MAX,
+        (int64_t)Q * Q, -(int64_t)Q * Q};
+    for (size_t i = 0; i < sizeof(mont_edges)/sizeof(mont_edges[0]); ++i) {
+        int32_t reduced = pqc_q4171_montgomery_reduce(mont_edges[i]);
+        CHECK(congruent((int64_t)reduced * 2208763, mont_edges[i]));
+        CHECK(reduced > -Q && reduced < Q);
+    }
+    const int32_t general_edges[] = {INT32_MIN, INT32_MIN+1, -Q, -1, 0, 1,
+        Q-1, Q, Q+1, INT32_MAX-1, INT32_MAX};
+    for (size_t i = 0; i < sizeof(general_edges)/sizeof(general_edges[0]); ++i) {
+        int32_t reduced = pqc_q4171_general_reduce(general_edges[i]);
+        CHECK(congruent(reduced, general_edges[i]));
+        /* This reducer intentionally also admits the representative q. */
+        CHECK(reduced >= 0 && reduced <= Q);
+    }
     /* Montgomery: reduce(x * R) = x for the field representative x. */
     for (int i = 0; i < 200; ++i) {
         int32_t x = (int32_t)(next_random() % (uint32_t)Q);

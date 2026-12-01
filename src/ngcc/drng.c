@@ -15,6 +15,8 @@ other purposes.
 #include "ngcc/drng.h"
 #include "sym/sm3.h"
 #include "util/bytes.h"
+#include "util/secure_clear.h"
+#include <stdint.h>
 
 #define OUTLEN (32)
 #define DRNG_SUCCESS 0
@@ -95,6 +97,7 @@ static int SM3_df(unsigned char *input_string, unsigned long long input_string_l
 
 static int SM3_DRNG_Instantiate(DRNG_ctx *drng, const unsigned char *nonce, unsigned long long nonce_len_bytes)
 {
+    int status;
     unsigned char *seed_material = NULL;
     unsigned char seed[PQC_NGCC_DRNG_SEEDLEN];
     unsigned char padded_V[1 + sizeof(drng->V)];
@@ -107,18 +110,27 @@ static int SM3_DRNG_Instantiate(DRNG_ctx *drng, const unsigned char *nonce, unsi
         return DRNG_MEMORY_ALLOCATION_FAILED;
     }
     memset(seed_material, 0, MAX_INT(nonce_len_bytes, PQC_NGCC_DRNG_SEEDLEN));
-    memcpy(seed_material, nonce, nonce_len_bytes);
-    SM3_df(seed_material, nonce_len_bytes);
+    if (nonce_len_bytes != 0)
+        memcpy(seed_material, nonce, nonce_len_bytes);
+    status = SM3_df(seed_material, nonce_len_bytes);
+    if (status != DRNG_SUCCESS)
+        goto cleanup;
     memcpy(seed, seed_material, sizeof(seed));
     memcpy(drng->V, seed, sizeof(drng->V));
     padded_V[0] = 0x00;
     memcpy(padded_V + 1, drng->V, sizeof(drng->V));
-    SM3_df(padded_V, sizeof(padded_V));
+    status = SM3_df(padded_V, sizeof(padded_V));
+    if (status != DRNG_SUCCESS)
+        goto cleanup;
     memcpy(drng->C, padded_V, sizeof(drng->C));
     inc_Big_Number(drng->reseed_counter, PQC_NGCC_DRNG_SEEDLEN);
 
+cleanup:
+    pqc_secure_clear(seed_material, (size_t)MAX_INT(nonce_len_bytes, PQC_NGCC_DRNG_SEEDLEN));
     free(seed_material);
-    return DRNG_SUCCESS;
+    pqc_secure_clear(seed, sizeof(seed));
+    pqc_secure_clear(padded_V, sizeof(padded_V));
+    return status;
 }
 
 static int SM3_DRNG_Generate(DRNG_ctx *drng, unsigned long long requested_no_of_bits, unsigned char *return_bits)
@@ -175,10 +187,26 @@ static int SM3_DRNG_Generate(DRNG_ctx *drng, unsigned long long requested_no_of_
 
 int init_random_number(DRNG_ctx *drng, const unsigned char *seed, unsigned long long seed_len_bytes)
 {
-    return SM3_DRNG_Instantiate(drng, seed, seed_len_bytes);
+    /* SM3_df prepends five bytes. Reject narrowing/overflow before any copy.
+     * Commit only after both derivations succeed: a failed reinitialization
+     * must not leave a partly derived or zero-seeded generator in use. */
+    if (drng == NULL || (seed == NULL && seed_len_bytes != 0) ||
+        seed_len_bytes > SIZE_MAX - 5)
+        return -1;
+    DRNG_ctx next;
+    int status = SM3_DRNG_Instantiate(&next, seed, seed_len_bytes);
+    if (status == DRNG_SUCCESS)
+        *drng = next;
+    pqc_secure_clear(&next, sizeof(next));
+    return status;
 }
 
 int get_random_number(DRNG_ctx *drng, unsigned char *random_number, unsigned long long random_number_len_bits)
 {
+    if (drng == NULL || (random_number == NULL && random_number_len_bits != 0) ||
+        random_number_len_bits / 8 + (random_number_len_bits % 8 != 0) > SIZE_MAX)
+        return -1;
+    if (random_number_len_bits == 0)
+        return DRNG_SUCCESS;
     return SM3_DRNG_Generate(drng, random_number_len_bits, random_number);
 }
